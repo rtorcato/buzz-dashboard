@@ -1,15 +1,18 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
+import type { RelayConfigTarget } from "@/components/agent-config-edit";
 import { AgentDetail, type AgentPr } from "@/components/agent-detail";
 import { byDay, findAgent, runtimeFor } from "@/lib/agents";
-import { getOwner } from "@/lib/auth";
-import { buzzWebUrl } from "@/lib/env";
+import { authMode, getOwner, ownerPubkeys } from "@/lib/auth";
+import { relayHttpBase } from "@/lib/buzz-dm";
+import { buzzWebUrl, readServerEnv } from "@/lib/env";
 import { envList, loadGitHub } from "@/lib/github";
 import { SLOT_S, SOURCE_KINDS } from "@/lib/health";
 import { healthSource } from "@/lib/health-data";
 import { healthBuckets } from "@/lib/history";
 import { dayStarts, getActivity, loadHive } from "@/lib/hive";
 import { turnSeries } from "@/lib/overview";
+import { relaySelf } from "@/lib/relay-info";
 import { loadStatusFeed } from "@/lib/status-feed";
 
 type Props = { params: Promise<{ name: string }> };
@@ -59,6 +62,22 @@ export default async function AgentPage({ params }: Props) {
           return null;
         })
     : null;
+  // The owner's browser reads the agent's relay config (#194). It needs the
+  // relay's origin and own key; neither is a secret.
+  // Only the owner (the first key in BUZZ_OWNER_PUBKEY) can edit (#195); the
+  // models any agent on this hive runs are the Model choices.
+  const target = owner
+    ? await configTarget(agent.pubkeys[0], {
+        owner: authMode() === "nostr" ? (ownerPubkeys()[0] ?? null) : null,
+        models: [
+          ...new Set(
+            Object.values(feed?.runtime ?? {}).flatMap((r) =>
+              r.model ? [r.model] : [],
+            ),
+          ),
+        ],
+      })
+    : null;
   // The same @Name attribution as Pipeline, newest first.
   const prs: AgentPr[] = (github?.prs ?? [])
     .filter((p) => p.isPr && p.agent === agent.name)
@@ -91,9 +110,26 @@ export default async function AgentPage({ params }: Props) {
       // Agent settings are admins-only; the owner is the first admin until
       // roles land (DESIGN.md → Sign-in and roles).
       admin={owner !== null}
+      configTarget={target}
       turns={turns}
       prs={github ? prs : null}
       buzzUrl={buzzWebUrl()}
     />
   );
+}
+
+async function configTarget(
+  agent: string,
+  extra: Pick<RelayConfigTarget, "owner" | "models">,
+): Promise<RelayConfigTarget | null> {
+  let relay: string | null = null;
+  try {
+    relay = relayHttpBase(readServerEnv().buzzRelayUrl);
+  } catch {
+    relay = null;
+  }
+  const self = relay && (await relaySelf(relay));
+  return relay && self && agent
+    ? { relay, relaySelf: self, agent, ...extra }
+    : null;
 }

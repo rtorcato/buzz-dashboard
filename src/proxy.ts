@@ -1,13 +1,19 @@
 import { type NextRequest, NextResponse } from "next/server";
-import { ownerFrom, readsNeedSignIn, SESSION_COOKIE } from "./lib/auth";
+import {
+  NEEDS_YOU_PATH,
+  needsYouBearer,
+  ownerFrom,
+  readsNeedSignIn,
+  SESSION_COOKIE,
+} from "./lib/auth";
 import { setupOpen } from "./lib/setup";
 
 // REQUIRE_SIGN_IN_FOR_READS (#115): one gate in front of every page and API
 // route, so a new view can't forget it. Off by default.
 
 // Reachable signed out: the sign-in page and its API, the liveness check,
-// and OTLP ingest, which has its own bearer token (#42).
-const PUBLIC = /^\/(sign-in$|api\/auth\/|api\/health$|otlp\/)/;
+// and OTLP and event ingest, which have their own bearer tokens (#42, #199).
+const PUBLIC = /^\/(sign-in$|api\/auth\/|api\/health$|otlp\/|api\/events$)/;
 
 // While setup is open (#73) nothing else works: the env is incomplete. Once
 // it is closed, /setup is gone for good.
@@ -31,6 +37,13 @@ export function proxy(request: NextRequest) {
   if (!readsNeedSignIn()) return NextResponse.next();
   const { pathname, search } = request.nextUrl;
   if (PUBLIC.test(pathname)) return NextResponse.next();
+  // The Needs-you read token (#193) opens this one route and nothing else.
+  if (
+    pathname === NEEDS_YOU_PATH &&
+    needsYouBearer(request.headers.get("authorization")) === "valid"
+  ) {
+    return NextResponse.next();
+  }
   const owner = ownerFrom(request.cookies.get(SESSION_COOKIE)?.value, (name) =>
     request.headers.get(name),
   );

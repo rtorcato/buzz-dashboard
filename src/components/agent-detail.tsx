@@ -12,6 +12,14 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { type ReactNode, useState } from "react";
+import {
+  AgentConfigButtons,
+  AgentConfigProvider,
+  EditingBadge,
+  type RelayConfigTarget,
+  UnsavedBar,
+} from "@/components/agent-config-edit";
+import { AgentConfigHistory } from "@/components/agent-config-history";
 import { AgentMessages } from "@/components/agent-messages";
 import { EditProfile } from "@/components/agent-profile";
 import { AgentSettings } from "@/components/agent-settings";
@@ -64,6 +72,7 @@ export function AgentDetail({
   activity,
   owners,
   admin = false,
+  configTarget = null,
   turns,
   prs,
   buzzUrl,
@@ -80,6 +89,8 @@ export function AgentDetail({
   owners: string[];
   /** Signed in as the owner (the first admin): shows Agent settings and Edit profile. */
   admin?: boolean;
+  /** Where the owner's browser reads the relay config; null when it can't. */
+  configTarget?: RelayConfigTarget | null;
   /** Turns and errors per day for 30 days, or null without a source. */
   turns: { turns: number[]; errors: number[] } | null;
   /** The agent's PRs from GitHub, newest first, or null when it isn't read. */
@@ -107,7 +118,7 @@ export function AgentDetail({
       ? `https://github.com/search?type=pullrequests&q=${encodeURIComponent(`${users} is:pr "@${a.name}"`)}`
       : null;
 
-  return (
+  const page = (
     <div className="space-y-4">
       <Breadcrumb>
         <BreadcrumbList>
@@ -155,6 +166,7 @@ export function AgentDetail({
                   </h1>
                 </Morph>
                 <StatusBadge status={status} />
+                <EditingBadge />
               </div>
               <p className="text-muted-foreground">
                 {a.role && `${a.role} · `}
@@ -172,6 +184,8 @@ export function AgentDetail({
                 )}
                 {prsUrl && <OutLink href={prsUrl}>PRs</OutLink>}
                 {admin && <EditProfile agent={a} />}
+                {admin && <AgentConfigHistory />}
+                {admin && <AgentConfigButtons />}
               </div>
             )}
           </div>
@@ -260,7 +274,7 @@ export function AgentDetail({
               className="order-2 xl:order-none"
               data={{
                 model: runtime?.model ?? null,
-                // ponytail: no feed field for effort; the relay config reader adds it.
+                // No feed field for effort; the relay config read fills it.
                 effort: null,
                 source: feed
                   ? `From the status feed · as of ${ago(now - feed.publishedAt)}`
@@ -288,7 +302,15 @@ export function AgentDetail({
           </Section>
         </div>
       </div>
+      <UnsavedBar />
     </div>
+  );
+  return admin ? (
+    <AgentConfigProvider name={a.name} target={configTarget}>
+      {page}
+    </AgentConfigProvider>
+  ) : (
+    page
   );
 }
 
