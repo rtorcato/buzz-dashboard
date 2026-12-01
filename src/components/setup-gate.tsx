@@ -2,30 +2,33 @@
 
 import { CircleX, Lock, SquareTerminal } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CopyButton } from "@/components/copy-button";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { searchWithoutToken, tokenFromSearch } from "@/lib/setup-link";
 
 const CMD = 'docker logs buzz-dashboard-dashboard-1 2>&1 | grep "setup token"';
 
 // DESIGN.md → Setup wizard → The gate.
-export function SetupGate() {
+// `autoUnlock`: the page was opened directly (the installer, #212), so a
+// `?token=` in the URL unlocks straight away rather than only filling the field.
+export function SetupGate({ autoUnlock = false }: { autoUnlock?: boolean }) {
   const router = useRouter();
   const [token, setToken] = useState("");
   const [busy, setBusy] = useState(false);
   const [wrong, setWrong] = useState<{ left: number; dead: boolean } | null>(
     null,
   );
+  const fromUrl = useRef(false);
 
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
+  async function tryUnlock(value: string) {
     setBusy(true);
     const res = await fetch("/api/setup/unlock", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ token }),
+      body: JSON.stringify({ token: value }),
     }).catch(() => null);
     setBusy(false);
     if (res?.ok) return router.refresh();
@@ -35,6 +38,30 @@ export function SetupGate() {
     } | null;
     setWrong({ left: j?.triesLeft ?? 0, dead: j?.dead ?? false });
   }
+
+  function submit(e: React.FormEvent) {
+    e.preventDefault();
+    void tryUnlock(token);
+  }
+
+  // Take the token out of the address bar before anything else, so it isn't
+  // kept in history or caught in a screenshot. Runs once per page load.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once, on load.
+  useEffect(() => {
+    if (fromUrl.current) return;
+    fromUrl.current = true;
+    const { pathname, search, hash } = window.location;
+    if (!new URLSearchParams(search).has("token")) return;
+    window.history.replaceState(
+      window.history.state,
+      "",
+      `${pathname}${searchWithoutToken(search)}${hash}`,
+    );
+    const t = tokenFromSearch(search);
+    if (!t) return;
+    setToken(t);
+    if (autoUnlock) void tryUnlock(t);
+  }, []);
 
   return (
     <Card className="mx-auto w-full max-w-[480px] gap-5 p-6">

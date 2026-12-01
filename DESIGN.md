@@ -704,6 +704,7 @@ A single `Card`, `max-w-[480px]`, centred 72px below the bar (24px on phones).
 
 - Title "Set up this dashboard", then "It isn’t connected to a relay yet. To prove you run it, paste the one-time setup token from the container logs."
 - "`square-terminal` Find it with", then a mono command block on `muted`, `docker logs buzz-dashboard-dashboard-1 2>&1 | grep "setup token"` (works from any folder; `compose.yaml` pins the project name so the container name is fixed), with an outline "`copy` Copy" beside it. Hint: "The line looks like `setup token: 7Q2M-…-PB3W` (valid 60 min)". A second muted hint below it: "Running `pnpm dev`? It’s printed in that terminal. Restarting the server issues a new token."
+- **Link from the installer (#212).** `scripts/install.sh` opens `/setup?token=…`. The page removes `token` from the address bar on load (`history.replaceState`) and fills the field. It unlocks straight away only when the browser sends `Sec-Fetch-Site: none` (opened directly); from any other site the field is filled but the user presses Unlock, so a stranger's link can't burn the five tries. `/setup` sends `Referrer-Policy: no-referrer` and `Cache-Control: no-store`.
 - "Setup token" `Input`, mono, placeholder `XXXX-XXXX-XXXX-XXXX`, focused on load.
 - A full-width primary "`lock` Unlock setup" `Button` (`size="lg"`).
 - Muted `text-xs` footer: "The token works once and runs out after 60 minutes. Restart the container for a new one. Setting the relay variables in env skips this page entirely." plus a "Configuration docs" link.

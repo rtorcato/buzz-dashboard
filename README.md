@@ -46,8 +46,30 @@ snoozing are off.
 
 ## Quick start
 
-You need Docker and a Buzz relay you can reach. Pin a published image tag, then
-point it at an env file.
+### On your own computer: the installer
+
+You need [Docker Desktop](https://www.docker.com/products/docker-desktop/) (or
+Docker with the Compose plugin on Linux). Download or clone this repository,
+then run the installer from its folder. On macOS you can double-click
+`Install Hive.command` instead.
+
+```sh
+./scripts/install.sh
+```
+
+It builds and starts the dashboard, waits for the one-time setup token, and
+opens `http://localhost:3000/setup` in your browser with the token already
+filled in, so you never have to read the container logs. The setup page then
+asks for your relay settings. Run it again any time: if setup is finished it
+just opens the dashboard. It never needs `sudo` and only targets this machine.
+
+If the browser doesn't open, find the token yourself with
+`docker logs buzz-dashboard-dashboard-1 2>&1 | grep "setup token"`.
+
+### On a server: a published image
+
+For a server or homelab, skip the installer. You need Docker and a Buzz relay
+you can reach. Pin a published image tag, then point it at an env file.
 
 1. Download [`.env.example`](.env.example) as `.env` and fill in the three
    required relay settings. [Get your credentials](#get-your-credentials) shows
