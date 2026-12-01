@@ -5,7 +5,19 @@ sidebar_position: 1
 
 # Quick start
 
-You need Docker and a Buzz relay you can reach. The container reads its configuration from environment variables only.
+You need Docker and a Buzz relay you can reach.
+
+## On your own computer: the installer
+
+With [Docker Desktop](https://www.docker.com/products/docker-desktop/) running, download or clone the repository and run the installer from its folder (on macOS, double-click `Install Hive.command` instead):
+
+```sh
+./scripts/install.sh
+```
+
+It builds and starts the dashboard, waits for the one-time setup token, and opens `http://localhost:3000/setup` with the token filled in, so you never read the container logs. The setup page then asks for your relay settings. If setup is already finished it opens the dashboard. It never needs `sudo` and only targets this machine. If the browser doesn't open, run `docker logs buzz-dashboard-dashboard-1 2>&1 | grep "setup token"`.
+
+For a server or homelab, use the published image below instead. The container reads its configuration from environment variables.
 
 ## 1. Create the env file
 

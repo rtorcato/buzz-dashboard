@@ -1,10 +1,11 @@
 import { ShieldCheck } from "lucide-react";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { SetupGate } from "@/components/setup-gate";
 import { SetupWizard } from "@/components/setup-wizard";
 import { Badge } from "@/components/ui/badge";
 import { SETUP_COOKIE, setupOpen, setupSessionLeft } from "@/lib/setup";
+import { autoUnlockAllowed } from "@/lib/setup-link";
 
 // DESIGN.md → Setup wizard (#73). No sidebar: a 56px bar, then the gate, then
 // the five steps. Never served once the relay settings exist.
@@ -13,6 +14,7 @@ export const dynamic = "force-dynamic";
 export default async function SetupPage() {
   if (!setupOpen()) redirect("/");
   const left = setupSessionLeft((await cookies()).get(SETUP_COOKIE)?.value);
+  const autoUnlock = autoUnlockAllowed((await headers()).get("sec-fetch-site"));
 
   return (
     <div className="min-h-svh">
@@ -33,7 +35,7 @@ export default async function SetupPage() {
         )}
       </header>
       <main className="mx-auto px-4 pt-6 md:pt-[72px]">
-        {left > 0 ? <SetupWizard /> : <SetupGate />}
+        {left > 0 ? <SetupWizard /> : <SetupGate autoUnlock={autoUnlock} />}
       </main>
     </div>
   );
