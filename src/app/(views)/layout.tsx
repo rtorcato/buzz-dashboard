@@ -58,7 +58,7 @@ export default async function ViewsLayout({
     loadScopeProjects(),
   ]);
   const { hive } = hiveResult;
-  const feedMode = hiveResult.hive ? (hiveResult.feed?.mode ?? null) : null;
+  const feed = hiveResult.hive ? (hiveResult.feed ?? null) : null;
   const mode = authMode();
   const now = Date.now();
   const counts = countsByView(needsYou.rows);
@@ -102,7 +102,7 @@ export default async function ViewsLayout({
                 />
                 <HeaderActions
                   updatedAt={needsYou.updatedAt}
-                  feedMode={feedMode}
+                  feed={feed}
                   costToday={costToday}
                   buzzUrl={buzzWebUrl()}
                 />

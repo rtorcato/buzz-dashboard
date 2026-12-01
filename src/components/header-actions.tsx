@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import { CostChip } from "@/components/cost-chip";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { STALE_AFTER_MS } from "@/lib/age";
+import { headerStale } from "@/lib/age";
 import { formatWhen } from "@/lib/format-time";
 import { FALLBACK_REFRESH_MS, useSettings } from "@/lib/settings";
 
@@ -15,13 +15,16 @@ const STREAM_URL = "/api/hive/stream";
 // in order: Live chip, Refresh, cost chip, Open in Buzz.
 export function HeaderActions({
   updatedAt,
-  feedMode,
+  feed,
   costToday,
   buzzUrl,
 }: {
   updatedAt: string | null;
   /** How the server keeps the hive current (#218), or null without one. */
-  feedMode: "live" | "poll" | null;
+  feed: {
+    mode: "live" | "poll";
+    state: "live" | "reconnecting" | "down";
+  } | null;
   /** Estimated dollars today, or null with no cost source (#42). */
   costToday: number | null;
   /** Where Open in Buzz goes, or null when BUZZ_WEB_URL is unset. */
@@ -75,7 +78,8 @@ export function HeaderActions({
   }, [router, live, streaming]);
 
   const age = updatedAt ? now - Date.parse(updatedAt) : 0;
-  const stale = age > STALE_AFTER_MS;
+  const feedMode = feed?.mode ?? null;
+  const stale = headerStale({ ageMs: age, streaming: live && streaming, feed });
 
   return (
     <div className="ml-auto flex items-center gap-2 whitespace-nowrap text-sm text-muted-foreground">
