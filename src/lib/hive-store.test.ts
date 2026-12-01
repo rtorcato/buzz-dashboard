@@ -282,8 +282,16 @@ describe("HiveStore with the Buzz relay source", () => {
 
   it("pages a kind past the relay cap on the same connection", async () => {
     verify.skip = true;
-    const msg = (id: string, at: number) =>
-      ({ ...message("x", at), id, sig: "" }) as NostrEvent;
+    // Unsigned: signing 1200 events took over 5 s on the CI runner.
+    const msg = (id: string, at: number): NostrEvent => ({
+      id,
+      pubkey: "22".repeat(32),
+      created_at: at,
+      kind: 9,
+      tags: [["h", "chan"]],
+      content: "x",
+      sig: "",
+    });
     // 1200 messages: a full page reaching back 3 days, then the rest.
     const all = [
       ...Array.from({ length: RELAY_CAP }, (_, i) =>
