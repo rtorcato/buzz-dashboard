@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 
-const CMD = 'docker compose logs dashboard | grep "setup token"';
+const CMD = 'docker logs buzz-dashboard-dashboard-1 2>&1 | grep "setup token"';
 
 // DESIGN.md → Setup wizard → The gate.
 export function SetupGate() {
