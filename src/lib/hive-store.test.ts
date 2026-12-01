@@ -17,9 +17,11 @@ const { signEvent } = await import("./relay");
 const {
   BuzzRelaySource,
   DROP_LIMIT,
+  IDLE_PROBE_MS,
   LIVE_RETRY_MS,
   OVERLAP_S,
   POLL_MS,
+  PROBE_TIMEOUT_MS,
   RELAY_CAP,
 } = await import("./hive-source");
 const { HiveStore } = await import("./hive-store");
@@ -277,6 +279,63 @@ describe("HiveStore with the Buzz relay source", () => {
     const last = sockets[sockets.length - 1];
     expect(store.getStatus().mode).toBe("live");
     expect(last.closed).toBe(false);
+    store.stop();
+  });
+
+  it("probes a quiet live socket and keeps it when the relay answers", async () => {
+    const stored = [message("one", s(T0) - 600)];
+    script = serve(() => stored);
+    const store = makeStore();
+    await flush();
+
+    // A live event pushes the idle window back.
+    await vi.advanceTimersByTimeAsync(IDLE_PROBE_MS - 1000);
+    sockets[0].emit(["EVENT", "hive", message("two", s(Date.now()))]);
+    await vi.advanceTimersByTimeAsync(IDLE_PROBE_MS - 1000);
+    expect(sockets[0].reqs()).toHaveLength(1);
+
+    await vi.advanceTimersByTimeAsync(1000);
+    const [, probe] = sockets[0].reqs();
+    expect(probe[1]).toMatch(/^probe-/);
+    expect(probe[2]).toEqual({ kinds: [0], limit: 1, since: s(Date.now()) });
+    // serve() answered with EOSE, so the probe sub is closed again.
+    expect(sockets[0].sent.at(-1)).toEqual(["CLOSE", probe[1]]);
+
+    await vi.advanceTimersByTimeAsync(PROBE_TIMEOUT_MS * 2);
+    expect(sockets).toHaveLength(1);
+    expect(sockets[0].closed).toBe(false);
+    expect(store.getStatus().state).toBe("live");
+    store.stop();
+  });
+
+  it("fails a half-open live socket that doesn't answer the probe, then reconnects", async () => {
+    const stored = [message("one", s(T0) - 600)];
+    const answer = serve(() => stored);
+    // The first socket goes silent after backfill: it never answers a probe.
+    script = (socket, msg) => {
+      if (socket === sockets[0] && String(msg[1]).startsWith("probe-")) return;
+      answer(socket, msg);
+    };
+    const store = makeStore();
+    await flush();
+    expect(store.getStatus().state).toBe("live");
+
+    await vi.advanceTimersByTimeAsync(IDLE_PROBE_MS);
+    expect(sockets[0].reqs()).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(PROBE_TIMEOUT_MS - 1);
+    expect(sockets[0].closed).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(sockets[0].closed).toBe(true);
+    expect(store.getStatus()).toMatchObject({
+      state: "reconnecting",
+      error: "Buzz relay stopped responding",
+    });
+
+    // The normal reconnect path: back-off, then a fresh live subscription.
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(sockets).toHaveLength(2);
+    expect(store.getStatus()).toMatchObject({ state: "live", mode: "live" });
+    expect(sockets[1].closed).toBe(false);
     store.stop();
   });
 

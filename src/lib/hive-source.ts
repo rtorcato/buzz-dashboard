@@ -63,6 +63,14 @@ export const DROP_LIMIT = 3;
 export const DROP_WINDOW_MS = 5 * 60_000;
 /** After falling back to Poll, try Live again after this long. */
 export const LIVE_RETRY_MS = 15 * 60_000;
+/**
+ * #228: Live with no frame for this long sends a probe REQ. A half-open
+ * socket never errors or closes, so silence alone can't tell a quiet hive
+ * from a dead connection; the relay answering the probe can.
+ */
+export const IDLE_PROBE_MS = 90_000;
+/** A probe with no EOSE by now fails the connection into the reconnect path. */
+export const PROBE_TIMEOUT_MS = 15_000;
 
 /** The message a page shows for a relay failure. */
 export function failureText(message: string): string {
@@ -114,6 +122,11 @@ class RelayConn {
     { kind?: number; page: number; counts: Map<number, Count> }
   >();
   private pageSeq = 0;
+  /** #228 watchdog: fires a probe after IDLE_PROBE_MS without a frame. */
+  private idle?: ReturnType<typeof setTimeout>;
+  /** The open probe's sub id and its EOSE deadline. */
+  private probe?: { id: string; deadline: ReturnType<typeof setTimeout> };
+  private probeSeq = 0;
 
   constructor(
     env: RelayEnv,
@@ -135,6 +148,8 @@ class RelayConn {
   close() {
     this.done = true;
     clearTimeout(this.timer);
+    clearTimeout(this.idle);
+    clearTimeout(this.probe?.deadline);
     try {
       this.ws.close();
     } catch {}
@@ -150,8 +165,36 @@ class RelayConn {
     this.ws.send(JSON.stringify(["REQ", id, ...filters]));
   }
 
+  /** Live after sync: (re)arm the idle timer; any frame pushes it back. */
+  private armIdle() {
+    if (!this.keepOpen || !this.synced || this.done) return;
+    clearTimeout(this.idle);
+    this.idle = setTimeout(() => this.sendProbe(), IDLE_PROBE_MS);
+  }
+
+  /** A cheap REQ the relay must answer with EOSE: newest profile from now on. */
+  private sendProbe() {
+    if (this.done || this.probe) return;
+    const id = `probe-${++this.probeSeq}`;
+    this.probe = {
+      id,
+      deadline: setTimeout(
+        () => this.fail("Buzz relay stopped responding"),
+        PROBE_TIMEOUT_MS,
+      ),
+    };
+    try {
+      this.req(id, [
+        { kinds: [0], limit: 1, since: Math.floor(Date.now() / 1000) },
+      ]);
+    } catch {
+      this.fail("Buzz relay stopped responding");
+    }
+  }
+
   private message(raw: string) {
     if (this.done) return;
+    this.armIdle();
     let msg: unknown[];
     try {
       msg = JSON.parse(raw);
@@ -201,6 +244,13 @@ class RelayConn {
   }
 
   private eose(id: string) {
+    if (this.probe?.id === id) {
+      // The socket is alive: drop the probe sub and wait for the next lull.
+      clearTimeout(this.probe.deadline);
+      this.probe = undefined;
+      this.ws.send(JSON.stringify(["CLOSE", id]));
+      return;
+    }
     const sub = this.subs.get(id);
     if (!sub) return;
     if (id === "hive") {
@@ -229,6 +279,7 @@ class RelayConn {
       clearTimeout(this.timer);
       this.on.onSynced();
       if (!this.keepOpen) this.close();
+      else this.armIdle();
     }
   }
 
