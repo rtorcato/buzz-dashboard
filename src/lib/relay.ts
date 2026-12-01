@@ -163,3 +163,38 @@ export function queryRelay(
     };
   });
 }
+
+/** True for a relay refusal that means "slow down", e.g. `rate-limited: …`. */
+export const isRateLimited = (message: string) => /rate-limited/i.test(message);
+
+/** The wait a relay asked for in "… retry in 3s", in ms, or undefined. */
+export function retryAfterMs(message: string): number | undefined {
+  const m = /retry in (\d+(?:\.\d+)?)\s*s/i.exec(message);
+  return m ? Math.ceil(Number(m[1]) * 1000) : undefined;
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * queryRelay, but a `rate-limited` refusal waits the time the relay asks for
+ * (at least 1 s, doubling) and tries again, up to `tries` attempts (#218).
+ */
+export async function queryRelayWithBackoff(
+  env: RelayEnv,
+  filters: Filter[],
+  timeoutMs?: number,
+  sign?: AuthSigner,
+  tries = 3,
+): Promise<RelayEvents> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await queryRelay(env, filters, timeoutMs, sign);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      if (attempt >= tries || !isRateLimited(message)) throw err;
+      await sleep(
+        Math.max(retryAfterMs(message) ?? 0, 1000 * 2 ** (attempt - 1)),
+      );
+    }
+  }
+}

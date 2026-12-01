@@ -37,18 +37,28 @@ export default async function ViewsLayout({
 }: {
   children: ReactNode;
 }) {
-  const [needsYou, costToday, jar, owner, mutes, cleared, { hive }, projects] =
-    await Promise.all([
-      getNeedsYou(),
-      readCostToday(),
-      cookies(),
-      getOwner(),
-      readMutes(),
-      readCleared(),
-      // Already read for Needs you, so the palette costs no extra relay read.
-      loadHive(),
-      loadScopeProjects(),
-    ]);
+  const [
+    needsYou,
+    costToday,
+    jar,
+    owner,
+    mutes,
+    cleared,
+    hiveResult,
+    projects,
+  ] = await Promise.all([
+    getNeedsYou(),
+    readCostToday(),
+    cookies(),
+    getOwner(),
+    readMutes(),
+    readCleared(),
+    // Already read for Needs you, so the palette costs no extra relay read.
+    loadHive(),
+    loadScopeProjects(),
+  ]);
+  const { hive } = hiveResult;
+  const feed = hiveResult.hive ? (hiveResult.feed ?? null) : null;
   const mode = authMode();
   const now = Date.now();
   const counts = countsByView(needsYou.rows);
@@ -92,6 +102,7 @@ export default async function ViewsLayout({
                 />
                 <HeaderActions
                   updatedAt={needsYou.updatedAt}
+                  feed={feed}
                   costToday={costToday}
                   buzzUrl={buzzWebUrl()}
                 />
@@ -115,7 +126,7 @@ export default async function ViewsLayout({
                 }
               />
               {needsYou.failures.map((f) => (
-                <SourceDown key={f.source} source={f.source}>
+                <SourceDown key={f.source} source={f.source} title={f.title}>
                   {f.detail}
                 </SourceDown>
               ))}

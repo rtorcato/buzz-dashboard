@@ -22,7 +22,7 @@ import {
   type NewCostPoint,
   type NewHistoryEvent,
 } from "./history-schema";
-import { getHive, queryAll } from "./hive";
+import { queryAll, storeHive } from "./hive";
 import { seedRegistryOnce } from "./registry-seed";
 import type { NostrEvent } from "./relay";
 import { sampleMode } from "./sample-data";
@@ -257,9 +257,10 @@ export async function ingestTurns(record: SignerRecord): Promise<number> {
   );
   // Only hive agents' reports are decrypted: anyone who can publish to the
   // relay could otherwise make the owner's signer prompt a minute. A hive that
-  // can't be read ends the pass rather than widening it.
+  // can't be read ends the pass rather than widening it. Names come from the
+  // hive store, not a relay read (#218).
   const names = new Map<string, string>();
-  for (const a of (await getHive()).agents) {
+  for (const a of (await storeHive()).agents) {
     for (const pk of a.pubkeys) names.set(pk, a.name);
   }
   if (!names.size) return 0;

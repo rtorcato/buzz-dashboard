@@ -5,18 +5,26 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import { CostChip } from "@/components/cost-chip";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { STALE_AFTER_MS } from "@/lib/age";
+import { headerStale } from "@/lib/age";
 import { formatWhen } from "@/lib/format-time";
-import { REFRESH_MS, useSettings } from "@/lib/settings";
+import { FALLBACK_REFRESH_MS, useSettings } from "@/lib/settings";
+
+const STREAM_URL = "/api/hive/stream";
 
 // DESIGN.md → Obsidian redesign → Shell changes: the right side of the header,
 // in order: Live chip, Refresh, cost chip, Open in Buzz.
 export function HeaderActions({
   updatedAt,
+  feed,
   costToday,
   buzzUrl,
 }: {
   updatedAt: string | null;
+  /** How the server keeps the hive current (#218), or null without one. */
+  feed: {
+    mode: "live" | "poll";
+    state: "live" | "reconnecting" | "down";
+  } | null;
   /** Estimated dollars today, or null with no cost source (#42). */
   costToday: number | null;
   /** Where Open in Buzz goes, or null when BUZZ_WEB_URL is unset. */
@@ -24,33 +32,73 @@ export function HeaderActions({
 }) {
   const router = useRouter();
   const settings = useSettings();
-  const refreshEvery = REFRESH_MS[settings.refresh];
+  const live = settings.refresh === "live";
   const [refreshing, startRefresh] = useTransition();
   const [now, setNow] = useState(() => Date.now());
+  const [streaming, setStreaming] = useState(false);
 
   const refresh = () => startRefresh(() => router.refresh());
 
   useEffect(() => {
     const tick = setInterval(() => setNow(Date.now()), 1000);
-    // Off still lets you refresh by hand.
-    const poll = refreshEvery
-      ? setInterval(() => router.refresh(), refreshEvery)
-      : undefined;
-    return () => {
-      clearInterval(tick);
-      clearInterval(poll);
+    return () => clearInterval(tick);
+  }, []);
+
+  // Live (#218): the server pings when the hive changes. EventSource
+  // reconnects by itself after a drop; a refused stream (closed for good) is
+  // reopened a minute later. Off still lets you refresh by hand.
+  useEffect(() => {
+    if (!live || typeof EventSource === "undefined") return;
+    let source: EventSource | undefined;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    const open = () => {
+      source = new EventSource(STREAM_URL);
+      source.onopen = () => setStreaming(true);
+      source.addEventListener("changed", () => router.refresh());
+      source.onerror = () => {
+        setStreaming(false);
+        if (source?.readyState === EventSource.CLOSED) {
+          retry = setTimeout(open, FALLBACK_REFRESH_MS);
+        }
+      };
     };
-  }, [router, refreshEvery]);
+    open();
+    return () => {
+      clearTimeout(retry);
+      source?.close();
+      setStreaming(false);
+    };
+  }, [router, live]);
+
+  // The old timer, only while Live has no stream to listen to.
+  useEffect(() => {
+    if (!live || streaming) return;
+    const poll = setInterval(() => router.refresh(), FALLBACK_REFRESH_MS);
+    return () => clearInterval(poll);
+  }, [router, live, streaming]);
 
   const age = updatedAt ? now - Date.parse(updatedAt) : 0;
-  const stale = age > STALE_AFTER_MS;
+  const feedMode = feed?.mode ?? null;
+  const stale = headerStale({ ageMs: age, streaming: live && streaming, feed });
 
   return (
     <div className="ml-auto flex items-center gap-2 whitespace-nowrap text-sm text-muted-foreground">
       <LiveChip
         stale={stale}
         label={
-          updatedAt ? formatWhen(now - age, now, settings) : "Not connected"
+          !updatedAt
+            ? "Not connected"
+            : stale || !feedMode
+              ? formatWhen(now - age, now, settings)
+              : feedMode === "live"
+                ? "Live"
+                : "Updated every 1m"
+        }
+        synced={stale || !feedMode}
+        title={
+          updatedAt
+            ? `Synced ${formatWhen(now - age, now, settings)}`
+            : undefined
         }
         connected={updatedAt !== null}
       />
@@ -97,14 +145,22 @@ export function HeaderActions({
 function LiveChip({
   stale,
   label,
+  synced,
+  title,
   connected,
 }: {
   stale: boolean;
   label: string;
+  /** Label is a time, so it reads "synced 4s ago". */
+  synced: boolean;
+  title?: string;
   connected: boolean;
 }) {
   return (
-    <span className="flex h-9 items-center gap-2 rounded-full border bg-chip px-3 text-xs">
+    <span
+      className="flex h-9 items-center gap-2 rounded-full border bg-chip px-3 text-xs"
+      title={title}
+    >
       {!connected ? (
         <span
           className="size-2 rounded-full bg-muted-foreground/60"
@@ -122,7 +178,7 @@ function LiveChip({
         className={stale ? "text-warning tabular-nums" : "tabular-nums"}
         suppressHydrationWarning
       >
-        {connected && <span className="max-sm:hidden">synced </span>}
+        {connected && synced && <span className="max-sm:hidden">synced </span>}
         {label}
       </span>
     </span>

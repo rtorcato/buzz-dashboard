@@ -23,9 +23,12 @@ export function LoadingCard({ label = "Loading" }: { label?: string }) {
 // A failed source shows this on its own sections only; the rest keep rendering.
 export function SourceDown({
   source,
+  title,
   children,
 }: {
   source: string;
+  /** Replaces "Can't reach <source>", e.g. while the relay asks us to wait. */
+  title?: string;
   children: ReactNode;
 }) {
   return (
@@ -34,7 +37,7 @@ export function SourceDown({
       className="border-destructive/30 bg-destructive/5 px-4 py-3"
     >
       <TriangleAlert aria-hidden />
-      <AlertTitle>Can&apos;t reach {source}</AlertTitle>
+      <AlertTitle>{title ?? <>Can&apos;t reach {source}</>}</AlertTitle>
       <AlertDescription>{children}</AlertDescription>
     </Alert>
   );

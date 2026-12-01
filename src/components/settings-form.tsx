@@ -396,7 +396,7 @@ export function SettingsForm({
 
       <Section
         title="Data and refresh"
-        description="The page re-reads the hive on this schedule."
+        description="Live updates the page as soon as the hive changes."
       >
         <Row label="Auto-refresh" hint="Off still lets you refresh by hand.">
           <Choice
@@ -404,10 +404,8 @@ export function SettingsForm({
             value={s.refresh}
             onChange={(refresh) => updateSettings({ refresh })}
             options={[
+              { value: "live", label: "Live" },
               { value: "off", label: "Off" },
-              { value: "30s", label: "30s" },
-              { value: "1m", label: "1m" },
-              { value: "5m", label: "5m" },
             ]}
           />
         </Row>

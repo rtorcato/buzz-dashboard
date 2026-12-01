@@ -6,11 +6,18 @@ import { connection } from "next/server";
 import { cache } from "react";
 import { z } from "zod";
 import { readServerEnv, type ServerEnv } from "./env";
+import { BuzzRelaySource, MAX_PAGES, RELAY_CAP } from "./hive-source";
+import {
+  getHiveStore,
+  HiveStore,
+  type StoreState,
+  setHiveStore,
+} from "./hive-store";
 import {
   type AuthSigner,
   type Filter,
   type NostrEvent,
-  queryRelay,
+  queryRelayWithBackoff,
 } from "./relay";
 import { sampleActivity, sampleHive, sampleMode } from "./sample-data";
 
@@ -340,8 +347,6 @@ export function buildHive(
 // The relay returns at most 1000 events per filter, newest first, whatever the
 // filter's `limit` (seen 2026-10-19), so a busy week or month is read in pages.
 // ponytail: a cap change on the relay would need RELAY_CAP to follow it.
-const RELAY_CAP = 1000;
-const MAX_PAGES = 10;
 
 /** Every event matching one filter, paging back with `until` past the cap. */
 export async function queryAll(
@@ -353,7 +358,8 @@ export async function queryAll(
   const seen = new Map<string, NostrEvent>();
   let until: number | undefined;
   for (let page = 0; page < MAX_PAGES; page++) {
-    const batch = await queryRelay(
+    // A rate-limited page waits as the relay asks, then retries (#218).
+    const batch = await queryRelayWithBackoff(
       env,
       [{ ...filter, until }],
       timeoutMs,
@@ -368,8 +374,13 @@ export async function queryAll(
   return [...seen.values()];
 }
 
-/** Agents and the week's activity, read from the Buzz relay. */
-export async function getHive(now = new Date()): Promise<Hive> {
+/**
+ * The process-wide hive store (#218), started on first use: one relay
+ * connection for the whole dashboard. Throws when the relay env is unusable.
+ */
+export function ensureHiveStore(): HiveStore {
+  const existing = getHiveStore();
+  if (existing) return existing;
   const env = readServerEnv();
   const owner = env.buzzOwnerPubkey;
   if (!owner || !/^[0-9a-f]{64}$/.test(owner)) {
@@ -377,21 +388,25 @@ export async function getHive(now = new Date()): Promise<Hive> {
       "BUZZ_OWNER_PUBKEY must be the owner's 64-character hex key",
     );
   }
-  // Profiles and channels page past the relay cap like messages do (#114).
-  const [profiles, channels, archive, messages] = await Promise.all([
-    queryAll(env, { kinds: [0] }),
-    queryAll(env, { kinds: [39000] }),
-    queryRelay(env, [{ kinds: [13535] }]),
-    queryAll(env, { kinds: [9], since: dayStarts(now)[0] }),
-  ]);
-  const hive = buildHive(
-    [...profiles, ...channels, ...archive, ...messages],
-    now,
+  const store = new HiveStore(
     owner,
+    env.buzzRelayUrl,
+    new BuzzRelaySource(env),
   );
-  for (const a of hive.agents) {
-    a.picture = avatarSrc(a.picture, a.pubkeys[0], env.buzzRelayUrl);
-  }
+  setHiveStore(store);
+  store.start();
+  return store;
+}
+
+/**
+ * The hive as the store holds it, even while reconnecting. For readers that
+ * only need names (ingest). Throws when no hive has loaded.
+ */
+export async function storeHive(): Promise<Hive> {
+  const store = ensureHiveStore();
+  await store.whenSettled();
+  const hive = store.hive();
+  if (!hive) throw new Error(store.getStatus().error ?? "Buzz relay timed out");
   return hive;
 }
 
@@ -415,47 +430,61 @@ export async function getActivity(
   return perDay(events, days);
 }
 
-// The alerts pass reads the hive outside a request, every minute. A relay read
-// pages a week of messages, so it reuses one for up to 5 minutes. After a
-// failed read it waits 2 minutes before trying again, so a down relay isn't
-// asked for the whole week on every pass.
-const HIVE_TTL_MS = 5 * 60_000;
-const HIVE_RETRY_MS = 2 * 60_000;
-let lastHive: { hive: Hive; at: number } | undefined;
-let lastFailAt: number | undefined;
-
-/** The hive for the alerts pass, or null when the relay doesn't answer. */
-export async function readHive(now = Date.now()): Promise<Hive | null> {
-  if (lastHive && now - lastHive.at < HIVE_TTL_MS) return lastHive.hive;
-  if (lastFailAt !== undefined && now - lastFailAt < HIVE_RETRY_MS) {
-    return null;
-  }
+// The alerts pass reads the hive outside a request, every minute, from the
+// store (#218). It gets null unless the store is current: old presence would
+// make a working agent look silent.
+/** The hive for the alerts pass, or null when the store isn't current. */
+export async function readHive(): Promise<Hive | null> {
   try {
-    lastHive = { hive: await getHive(new Date(now)), at: now };
-    lastFailAt = undefined;
-    return lastHive.hive;
+    const store = ensureHiveStore();
+    await store.whenSettled();
+    return store.getStatus().state === "live" ? store.hive() : null;
   } catch (err) {
-    // No stale fallback: old presence would make a working agent look silent.
-    lastFailAt = now;
     console.error(`Alerts, relay: ${err instanceof Error ? err.message : err}`);
     return null;
   }
 }
 
+/** How the hive is being kept current: shown in the header. */
+export type HiveFeed = { mode: "live" | "poll"; state: StoreState };
+
 export type HiveResult =
-  | { hive: Hive; fetchedAt: string }
+  | {
+      hive: Hive;
+      fetchedAt: string;
+      /** Set while reconnecting: when the shown data was last current. */
+      staleSince?: string;
+      /** Why it's stale, worded for the page. */
+      staleReason?: string;
+      feed?: HiveFeed;
+    }
   | { hive: null; error: string };
 
-// One relay read per request, shared by the layout (freshness and the Alert
-// list) and the views that render it.
+// No relay read per request: every request reads the one store (#218).
 export const loadHive = cache(async (): Promise<HiveResult> => {
   await connection();
   if (sampleMode()) {
     return { hive: sampleHive(), fetchedAt: new Date().toISOString() };
   }
   try {
-    const hive = await getHive();
-    return { hive, fetchedAt: new Date().toISOString() };
+    const store = ensureHiveStore();
+    await store.whenSettled();
+    const status = store.getStatus();
+    const hive = store.hive();
+    if (!hive)
+      return { hive: null, error: status.error ?? "Buzz relay timed out" };
+    const freshAt = store.freshAt() ?? Date.now();
+    return {
+      hive,
+      fetchedAt: new Date(freshAt).toISOString(),
+      ...(status.state === "live"
+        ? {}
+        : {
+            staleSince: new Date(freshAt).toISOString(),
+            staleReason: status.error,
+          }),
+      feed: { mode: status.mode, state: status.state },
+    };
   } catch (err) {
     return { hive: null, error: err instanceof Error ? err.message : "error" };
   }
