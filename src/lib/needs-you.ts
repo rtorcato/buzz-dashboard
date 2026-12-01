@@ -50,7 +50,7 @@ export const releaseKey = (repo: string, runId: number) =>
   `release:${repo}#run-${runId}`;
 
 // A source the dashboard can't read, shown as a destructive Alert.
-export type SourceFailure = { source: string; detail: string };
+export type SourceFailure = { source: string; title?: string; detail: string };
 
 export type NeedsYou = {
   // False until a real source feeds the card. "All clear" needs every source
@@ -339,6 +339,18 @@ export const needsYouRefs = (data: NeedsYou) =>
     ),
   );
 
+const isRateLimitText = (error: string) =>
+  error.startsWith("Buzz relay is busy");
+
+/** "2 min ago", "just now": how old a stale hive is. */
+export function staleAge(iso: string, now = Date.now()): string {
+  const min = Math.floor((now - Date.parse(iso)) / 60_000);
+  if (min < 1) return "just now";
+  if (min < 60) return `${min} min ago`;
+  const h = Math.floor(min / 60);
+  return `${h} h ago`;
+}
+
 // cache: the layout and the Timeline both read it in one request.
 export const getNeedsYou = cache(async (): Promise<NeedsYou> => {
   // Render per request so the data is never baked in at build time.
@@ -363,9 +375,19 @@ export const getNeedsYou = cache(async (): Promise<NeedsYou> => {
     if (result.hive) {
       updatedAt = result.fetchedAt;
       hive = result.hive;
+      // Reconnecting (#218): keep showing the last hive, and say so.
+      if (result.staleSince) {
+        failures.push({
+          source: RELAY,
+          title: result.staleReason ?? "Reconnecting to the Buzz relay",
+          detail: `Showing the hive as of ${staleAge(result.staleSince)}, so Agents and Timeline may be behind.`,
+        });
+      }
     } else {
       failures.push({
         source: RELAY,
+        // A rate limit is the relay saying "wait", not an outage (#218).
+        ...(isRateLimitText(result.error) ? { title: result.error } : {}),
         detail: `${result.error}, so Agents and Timeline can't load.`,
       });
     }

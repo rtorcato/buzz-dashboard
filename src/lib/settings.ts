@@ -23,12 +23,11 @@ export const QUIET_AFTER_MINUTES = [30, 60, 120, 240, 480] as const;
 /** "30m", "2h". */
 export const quietLabel = (minutes: number) =>
   minutes < 60 ? `${minutes}m` : `${minutes / 60}h`;
-export const REFRESH_MS = {
-  off: 0,
-  "30s": 30_000,
-  "1m": 60_000,
-  "5m": 300_000,
-};
+/**
+ * Live (#218): the page refreshes when the server's hive stream says it
+ * changed. This timer runs only while that stream isn't connected.
+ */
+export const FALLBACK_REFRESH_MS = 60_000;
 
 const shape = {
   density: z.enum(["comfortable", "compact"]),
@@ -37,7 +36,8 @@ const shape = {
   // "auto" follows the browser locale.
   clock: z.enum(["auto", "12h", "24h"]),
   timeZone: z.enum(["local", "utc"]),
-  refresh: z.enum(["off", "30s", "1m", "5m"]),
+  // Old interval values ("30s", "1m", "5m") fail this and read as Live.
+  refresh: z.enum(["live", "off"]),
   quietAfterMinutes: z
     .number()
     .refine((n) => QUIET_AFTER_MINUTES.some((m) => m === n)),
@@ -60,7 +60,7 @@ export const DEFAULTS: Settings = {
   timestamps: "relative",
   clock: "auto",
   timeZone: "local",
-  refresh: "1m",
+  refresh: "live",
   quietAfterMinutes: 120,
   openOn: "overview",
   agentFilter: "all",

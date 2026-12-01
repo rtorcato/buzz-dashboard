@@ -364,7 +364,7 @@ async function currentItems(
       }
     }
     if (github && silent.on) {
-      const hive = await readHive(now);
+      const hive = await readHive();
       if (!hive) {
         complete = false;
         down.push("silent");

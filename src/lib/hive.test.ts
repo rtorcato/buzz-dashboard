@@ -4,12 +4,12 @@ import { describe, expect, it, vi } from "vitest";
 import type { NostrEvent } from "./relay";
 
 vi.mock("server-only", () => ({}));
-// `owner` is read when getHive runs, after the fixtures below exist.
+// `owner` is read lazily, after the fixtures below exist.
 vi.mock("./env", () => ({
   readServerEnv: () => ({ buzzOwnerPubkey: owner }),
 }));
 const queryRelay = vi.fn();
-vi.mock("./relay", () => ({ queryRelay }));
+vi.mock("./relay", () => ({ queryRelay, queryRelayWithBackoff: queryRelay }));
 vi.stubEnv(
   "AGENT_ALIASES",
   JSON.stringify({ Comb: "Shockwave", Woz: "Shockwave" }),
@@ -22,7 +22,6 @@ const {
   dayStarts,
   firstLine,
   getActivity,
-  getHive,
   isAttested,
   perDay,
 } = await import("./hive");
@@ -306,78 +305,5 @@ describe("getActivity", () => {
     expect(daily).toHaveLength(30);
     // The boundary event counts once.
     expect(daily.slice(-7)).toEqual([1, 0, 0, 0, 0, 1, 999]);
-  });
-});
-
-describe("getHive", () => {
-  it("pages the week's messages past the relay's 1000-event cap", async () => {
-    queryRelay.mockReset();
-    const msg = (id: string, created_at: number) => ({
-      ...ev(9, "woz", created_at, "busy"),
-      id,
-    });
-    // 1200 messages: a full page reaching back to 4 Oct, then the rest.
-    const page1 = Array.from({ length: 1000 }, (_, i) =>
-      msg(`a${i}`, i === 999 ? at(4, 10) : at(7, 9)),
-    );
-    const page2 = [
-      msg("a999", at(4, 10)),
-      ...Array.from({ length: 200 }, (_, i) => msg(`b${i}`, at(2, 12))),
-    ];
-    queryRelay.mockImplementation(
-      async (_env, [filter]: { kinds: number[]; until?: number }[]) => {
-        if (!filter.kinds.includes(9)) return [profile("woz", "Shockwave")];
-        return filter.until === undefined ? page1 : page2;
-      },
-    );
-
-    const hive = await getHive(now);
-    const messageQueries = queryRelay.mock.calls
-      .map(([, [filter]]) => filter)
-      .filter((f) => f.kinds.includes(9));
-    expect(messageQueries.map((f) => f.until)).toEqual([undefined, at(4, 10)]);
-    const [woz] = hive.agents;
-    // Every message counts once, the boundary one included.
-    expect(woz.messages).toHaveLength(1200);
-    expect(woz.daily).toEqual([0, 200, 0, 1, 0, 0, 999]);
-  });
-
-  it("pages profiles past the cap, counting events the relay dropped", async () => {
-    queryRelay.mockReset();
-    // Only the profiles the test inspects carry an attestation. Signing and
-    // verifying ~1000 of them took seconds and timed this test out on CI.
-    const prof = (pk: string, created_at: number, attested = true) => ({
-      ...(attested
-        ? profile(pk, pk)
-        : ev(0, pk, created_at, JSON.stringify({ display_name: pk }))),
-      id: pk,
-      created_at,
-    });
-    // A full page of 1000 where one forged event was dropped: 999 survive.
-    const page1 = Object.assign(
-      Array.from({ length: 999 }, (_, i) =>
-        i === 998 ? prof(`p${i}`, at(3, 10)) : prof(`p${i}`, at(7, 9), false),
-      ),
-      { received: 1000 },
-    );
-    const page2 = [prof("p998", at(3, 10)), prof("late", at(1, 9))];
-    queryRelay.mockImplementation(
-      async (_env, [filter]: { kinds: number[]; until?: number }[]) => {
-        if (!filter.kinds.includes(0)) return [];
-        return filter.until === undefined ? page1 : page2;
-      },
-    );
-
-    const hive = await getHive(now);
-    // The profile only the second page carried still makes the roster.
-    expect(hive.agents.map((a) => a.name)).toContain("late");
-    const profileQueries = queryRelay.mock.calls
-      .map(([, [filter]]) => filter)
-      .filter((f) => f.kinds.includes(0));
-    expect(profileQueries.map((f) => f.until)).toEqual([undefined, at(3, 10)]);
-    const channelQueries = queryRelay.mock.calls.filter(([, [f]]) =>
-      f.kinds.includes(39000),
-    );
-    expect(channelQueries).toHaveLength(1);
   });
 });

@@ -72,6 +72,13 @@ describe("proxy", () => {
     expect(passed(proxy(req("/api/events/x")))).toBe(false);
   });
 
+  it("gates the live hive stream like any other read (#218)", async () => {
+    gate("proxy");
+    const signedOut = proxy(req("/api/hive/stream"));
+    expect(signedOut.status).toBe(401);
+    expect(passed(proxy(req("/api/hive/stream", owner)))).toBe(true);
+  });
+
   it("lets the owner in through the proxy", () => {
     gate("proxy");
     expect(passed(proxy(req("/agents", owner)))).toBe(true);
