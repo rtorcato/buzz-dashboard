@@ -1,3 +1,7 @@
+# Fixed project name so the container is always buzz-dashboard-dashboard-1,
+# whatever the checkout folder is called (the /setup page relies on it).
+name: buzz-dashboard
+
 services:
   dashboard:
     build: .
