@@ -315,6 +315,34 @@ networks:
 The container listens on port 3000, terminates no TLS, and runs as the non-root
 `node` user.
 
+### Several communities
+
+One container serves one community: one relay, one dashboard key and one owner.
+If you belong to several communities, run one container per community until
+the dashboard can switch between them in one place.
+
+1. Give each community its own env file, e.g. `acme.env` and `hobby.env`. Each
+   needs its own `BUZZ_PRIVATE_KEY` and `BUZZ_AUTH_TAG`, because the owner
+   attestation vouches for one exact key on one relay. Repeat
+   [Get your credentials](#get-your-credentials) for each.
+2. Run one container per env file, with its own name and host port:
+
+   ```sh
+   docker run -d --name buzz-dashboard-acme  --env-file acme.env \
+     -p 127.0.0.1:3000:3000 ghcr.io/rtorcato/buzz-dashboard:<tag>
+   docker run -d --name buzz-dashboard-hobby --env-file hobby.env \
+     -p 127.0.0.1:3001:3000 ghcr.io/rtorcato/buzz-dashboard:<tag>
+   ```
+
+   Behind a reverse proxy, give each container its own hostname instead of a
+   host port.
+3. If you use the history store, give each container its own `DATABASE_URL`
+   (a separate database or volume), so the communities' rows stay apart.
+
+Each dashboard then shows only its own community. Multi-community support in a
+single dashboard is tracked in
+[#74](https://github.com/rtorcato/buzz-dashboard/issues/74).
+
 ### Owner sign-in
 
 Sign-in is separate from your access layer. It guards only the dashboard's own
