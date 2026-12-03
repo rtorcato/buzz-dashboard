@@ -70,6 +70,13 @@ CREATE INDEX events_ingest_platform_at_idx ON events USING btree (platform, at D
 CREATE INDEX events_ingest_agent_at_idx ON events USING btree (platform, agent_id, at DESC NULLS LAST) WHERE source = 'ingest';
 CREATE INDEX needs_you_log_cleared_idx ON needs_you_log USING btree (cleared_at);
 
+-- Allow NULL again first: a kept community with no relay_url writes NULL.
+ALTER TABLE events ALTER COLUMN hive DROP NOT NULL;
+ALTER TABLE cost_points ALTER COLUMN hive DROP NOT NULL;
+ALTER TABLE agent_events ALTER COLUMN hive DROP NOT NULL;
+ALTER TABLE needs_you_log ALTER COLUMN hive DROP NOT NULL;
+ALTER TABLE settings ALTER COLUMN hive DROP NOT NULL;
+
 -- hive goes back to the kept community's relay URL (the old app stores URLs).
 -- The five tables that allowed NULL go back to allowing it; a community with
 -- no relay_url leaves NULL.
@@ -84,11 +91,6 @@ UPDATE channel_assignments SET hive = (SELECT relay_url FROM keep);
 UPDATE project_agents SET hive = (SELECT relay_url FROM keep);
 UPDATE registry_revisions SET hive = (SELECT relay_url FROM keep);
 UPDATE ingest_tokens SET hive = (SELECT relay_url FROM keep);
-ALTER TABLE events ALTER COLUMN hive DROP NOT NULL;
-ALTER TABLE cost_points ALTER COLUMN hive DROP NOT NULL;
-ALTER TABLE agent_events ALTER COLUMN hive DROP NOT NULL;
-ALTER TABLE needs_you_log ALTER COLUMN hive DROP NOT NULL;
-ALTER TABLE settings ALTER COLUMN hive DROP NOT NULL;
 
 DROP TABLE communities;
 DELETE FROM drizzle.__drizzle_migrations WHERE hash = '<0008 hash>';
