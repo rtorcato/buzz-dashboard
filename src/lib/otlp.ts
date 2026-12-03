@@ -40,8 +40,8 @@ function fields(buf: Uint8Array): Field[] {
 	const varint = () => {
 		let r = 0
 		for (let mul = 1, n = 0; n < 10; mul *= 128, n++) {
-			if (i >= buf.length) throw new Error('truncated varint')
 			const b = buf[i++]
+			if (b === undefined) throw new Error('truncated varint')
 			r += (b & 0x7f) * mul
 			if (!(b & 0x80)) return r
 		}

@@ -131,8 +131,7 @@ export type Entry = {
 	instructions: Part | null
 }
 
-const partOf = (track: Track, index: number, channel: string): Part => {
-	const event = track.revisions[index]
+const partOf = (track: Track, event: ConfigEvent, index: number, channel: string): Part => {
 	const prev = tagOf(event, 'prev')
 	const before = prev ? (track.revisions.find((e) => e.id === prev) ?? null) : null
 	const total = track.count ?? (track.done && !track.failed ? track.revisions.length : null)
@@ -168,13 +167,13 @@ function noteOf(part: Part): string | null {
  */
 export function timeline(settings: Track, instructions: Track, channel: string): Entry[] {
 	const parts = [
-		...settings.revisions.map((_, i) => ({
+		...settings.revisions.map((event, i) => ({
 			side: 'settings' as const,
-			part: partOf(settings, i, channel),
+			part: partOf(settings, event, i, channel),
 		})),
-		...instructions.revisions.map((_, i) => ({
+		...instructions.revisions.map((event, i) => ({
 			side: 'instructions' as const,
-			part: partOf(instructions, i, channel),
+			part: partOf(instructions, event, i, channel),
 		})),
 	].sort(
 		(a, b) =>
@@ -243,7 +242,7 @@ export function stateAt(
 } {
 	const find = (side: 'settings' | 'instructions') => {
 		for (let j = index; j < entries.length; j++) {
-			const part = entries[j][side]
+			const part = entries[j]?.[side]
 			if (part) return part.event
 		}
 		return hasOlder(tracks[side]) || tracks[side].failed ? undefined : null
@@ -270,7 +269,9 @@ export function revertTarget(
 	const skipped: ArtifactType[] = []
 	if (at.settings === undefined) skipped.push(SETTINGS_TYPE)
 	if (at.instructions === undefined) skipped.push(INSTRUCTIONS_TYPE)
-	const title = entryTitle(entries[index])
+	const entry = entries[index]
+	if (!entry) throw new RangeError(`No history entry at index ${index}`)
+	const title = entryTitle(entry)
 	return {
 		label: title.charAt(0).toLowerCase() + title.slice(1),
 		settings: at.settings ?? null,

@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { schnorr } from '@noble/curves/secp256k1.js'
 import { describe, expect, it, vi } from 'vitest'
+import { defined } from './test-helpers'
 
 vi.mock('server-only', () => ({}))
 
@@ -127,7 +128,7 @@ describe('patch schemas', () => {
 			set: { release_model: 'app_dev', dev_branch: 'dev' },
 			repos: { add: [{ repo: 'Acme/Widget', primary: true }] },
 		})
-		expect(p.repos?.add[0].repo).toBe('acme/widget')
+		expect(defined(p.repos?.add[0]).repo).toBe('acme/widget')
 		expect(p.set).toEqual({ release_model: 'app_dev', dev_branch: 'dev' })
 	})
 

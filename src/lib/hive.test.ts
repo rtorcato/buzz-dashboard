@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { schnorr } from '@noble/curves/secp256k1.js'
 import { describe, expect, it, vi } from 'vitest'
 import type { NostrEvent } from './relay'
+import { defined } from './test-helpers'
 
 vi.mock('server-only', () => ({}))
 // `owner` is read lazily, after the fixtures below exist.
@@ -98,18 +99,18 @@ describe('buildHive', () => {
 
 	it('dedupes copies and folds aliases into one agent per name', () => {
 		expect(hive.agents.map((a) => a.name)).toEqual(['Shockwave', 'Bumble'])
-		expect(byName['Shockwave'].pubkeys.sort()).toEqual(['comb1', 'woz'])
-		expect(byName['Bumble'].pubkeys.sort()).toEqual(['bumble', 'bumble-old'])
+		expect(defined(byName['Shockwave']).pubkeys.sort()).toEqual(['comb1', 'woz'])
+		expect(defined(byName['Bumble']).pubkeys.sort()).toEqual(['bumble', 'bumble-old'])
 	})
 
 	it("keeps the current identity's profile, not the alias", () => {
-		expect(byName['Shockwave'].role).toBe('Coding agent')
-		expect(byName['Shockwave'].formerNames).toEqual(['Comb', 'Woz'])
-		expect(byName['Bumble'].formerNames).toEqual([])
+		expect(defined(byName['Shockwave']).role).toBe('Coding agent')
+		expect(defined(byName['Shockwave']).formerNames).toEqual(['Comb', 'Woz'])
+		expect(defined(byName['Bumble']).formerNames).toEqual([])
 	})
 
 	it("keeps the week's messages per agent, newest first", () => {
-		expect(byName['Shockwave'].messages.map((m) => [m.text, m.channel])).toEqual([
+		expect(defined(byName['Shockwave']).messages.map((m) => [m.text, m.channel])).toEqual([
 			['PR up: #1', 'general'],
 			['earlier today', 'reviews'],
 			['old name, still Shockwave', 'general'],
@@ -123,11 +124,11 @@ describe('buildHive', () => {
 			messagesToday: 2,
 			daily: [0, 0, 0, 0, 1, 0, 2],
 		})
-		expect(byName['Bumble'].daily).toEqual([0, 0, 0, 0, 0, 1, 1])
+		expect(defined(byName['Bumble']).daily).toEqual([0, 0, 0, 0, 0, 1, 1])
 	})
 
 	it('picks the channel an agent posts in most as home', () => {
-		expect(byName['Shockwave'].homeChannel).toBe('general')
+		expect(defined(byName['Shockwave']).homeChannel).toBe('general')
 	})
 
 	it("builds today's feed newest first, humans included", () => {
@@ -147,11 +148,13 @@ describe('buildHive', () => {
 	})
 
 	it("drops picture URLs an img shouldn't load", () => {
-		const [a] = buildHive(
-			[ev(0, 'x', 1, JSON.stringify({ name: 'X', picture: 'javascript:alert(1)' }), attest('x'))],
-			now,
-			owner
-		).agents
+		const a = defined(
+			buildHive(
+				[ev(0, 'x', 1, JSON.stringify({ name: 'X', picture: 'javascript:alert(1)' }), attest('x'))],
+				now,
+				owner
+			).agents[0]
+		)
 		expect(a.picture).toBeNull()
 	})
 
@@ -199,7 +202,7 @@ describe('buildHive', () => {
 		expect(byName['Hound']).toMatchObject({ lastSeenAt: null, workingOn: null })
 		expect(byName['Hound (old)']).toBeUndefined()
 		// An archived copy no longer folds into the current agent.
-		expect(byName['Bumble'].pubkeys).toEqual(['bumble'])
+		expect(defined(byName['Bumble']).pubkeys).toEqual(['bumble'])
 		// History stays.
 		expect(feed.some((f) => f.text === 'still posting')).toBe(true)
 	})
@@ -268,7 +271,8 @@ describe('getActivity', () => {
 
 		const daily = await getActivity(['pk'], now)
 		expect(queryRelay).toHaveBeenCalledTimes(2)
-		const [[, [first]], [, [second]]] = queryRelay.mock.calls
+		const first = defined(queryRelay.mock.calls[0])[1][0]
+		const second = defined(queryRelay.mock.calls[1])[1][0]
 		expect(first.until).toBeUndefined()
 		expect(second).toMatchObject({ authors: ['pk'], until: at(6, 10) })
 		expect(daily).toHaveLength(30)

@@ -55,7 +55,7 @@ import {
 	turnSeries,
 	weekHourGrid,
 } from '@/lib/overview'
-import { dayName, hourLabel } from '@/lib/overview-range'
+import { dayName, firstStart, hourLabel } from '@/lib/overview-range'
 import { loadRequestScope } from '@/lib/project-data'
 import { scopeNeedsYou } from '@/lib/project-scope'
 import { one } from '@/lib/query'
@@ -89,7 +89,7 @@ export default async function OverviewPage({ searchParams }: PageProps<'/'>) {
 	const buckets = bucketsFor(range, nowD, timeZone)
 	const starts = buckets.starts
 	const span = range === '24h' ? DAY_S : OVERVIEW_RANGES[range] * DAY_S
-	const from = range === '24h' ? now - DAY_S : starts[0]
+	const from = range === '24h' ? now - DAY_S : firstStart(starts)
 	const prevFrom = from - span
 
 	const [{ hive }, { feed }, { github }, needsYou, costOn, source, { scope }] = await Promise.all([
@@ -128,7 +128,7 @@ export default async function OverviewPage({ searchParams }: PageProps<'/'>) {
 			a.messages.map((m) => m.at)
 		)
 	)
-	const daily = week.map((_, i) => perAgent.reduce((sum, counts) => sum + counts[i], 0))
+	const daily = week.map((_, i) => perAgent.reduce((sum, counts) => sum + (counts[i] ?? 0), 0))
 	const msgSeries =
 		reads.messagesByDay && range !== '24h' && range !== '7d'
 			? sumInto(starts, reads.messagesByDay)
@@ -162,7 +162,7 @@ export default async function OverviewPage({ searchParams }: PageProps<'/'>) {
 		(a) => agentStatus(a, now, runtimes[a.name]) === 'active'
 	).length
 	// Agents that posted each day, from the same per-day counts.
-	const activePerDay = week.map((_, i) => perAgent.filter((counts) => counts[i] > 0).length)
+	const activePerDay = week.map((_, i) => perAgent.filter((counts) => (counts[i] ?? 0) > 0).length)
 	const labels = starts.map((at) =>
 		buckets.unit === 'hour' ? hourOf(at, timeZone) : dayLabel(at, timeZone)
 	)
@@ -400,7 +400,10 @@ async function readHistory(o: {
 				const cells = await countEventsByWeekHour({ ...buzz, since: date(o.from) }, o.timeZone)
 				const weeks = OVERVIEW_RANGES[o.range] / 7
 				const grid = Array.from({ length: 7 }, () => Array<number>(24).fill(0))
-				for (const c of cells) grid[c.dow][c.hour] = Math.round((c.count / weeks) * 10) / 10
+				for (const c of cells) {
+					const row = grid[c.dow]
+					if (row) row[c.hour] = Math.round((c.count / weeks) * 10) / 10
+				}
 				out.weekHour = grid
 			})
 		}
@@ -413,7 +416,7 @@ async function readHistory(o: {
 			// Daily rows can't fill hourly buckets, so at 24h the sparkline shows 7 days.
 			const sparkStarts =
 				o.range === '24h' ? bucketsFor('7d', date(o.now), o.timeZone).starts : starts
-			const since = Math.min(o.from, sparkStarts[0])
+			const since = Math.min(o.from, firstStart(sparkStarts))
 			const [rows, upToNow, sincePrev] = await Promise.all([
 				costByDay(date(since), o.timeZone),
 				costSince(date(o.from)),
@@ -469,7 +472,8 @@ function names(hive: Hive | null): Names {
 
 function SpendCard({ spend, range }: { spend: Spend; range: OverviewRange }) {
 	const colors = ['var(--model-1)', 'var(--model-2)', 'var(--model-3)']
-	const tiers = [0, 1, 2].filter((t) => spend.byTier[t] > 0 || spend.names[t])
+	const tierIds: (0 | 1 | 2)[] = [0, 1, 2]
+	const tiers = tierIds.filter((t) => spend.byTier[t] > 0 || spend.names[t])
 	const sum = spend.byTier[0] + spend.byTier[1] + spend.byTier[2]
 	return (
 		<Card className="gap-4 p-5">

@@ -20,7 +20,7 @@ const agent = (name: string, agoS: number | null, daily = [0, 0, 0, 0, 0, 0, 0])
 	lastSeenAt: agoS === null ? null : NOW - agoS,
 	workingOn: null,
 	homeChannel: null,
-	messagesToday: daily[6],
+	messagesToday: daily[6] ?? 0,
 	daily,
 	messages: [],
 	formerNames: [],
@@ -42,7 +42,7 @@ describe('byDay', () => {
 			['Yesterday', ['3']],
 			['Mon, Oct 12', ['4']],
 		])
-		expect(groups[0].items[0].time).toBe('2:05 PM')
+		expect(groups[0]?.items[0]?.time).toBe('2:05 PM')
 	})
 })
 

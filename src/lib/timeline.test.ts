@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { HistoryEvent } from './history-schema'
+import { defined } from './test-helpers'
 import {
 	groupByDay,
 	liveEvents,
@@ -258,11 +259,13 @@ describe('liveEvents', () => {
 			body: 'PR up',
 			url: null,
 		})
-		expect(events[1].title).toBeNull()
+		expect(defined(events[1]).title).toBeNull()
 	})
 
 	it("filters by type and by any of the agent's names and keys", () => {
-		const [message, pr] = liveEvents(github, feed, since)
+		const live = liveEvents(github, feed, since)
+		const message = defined(live[0])
+		const pr = defined(live[1])
 		expect(liveMatches(pr, 'prs', null)).toBe(true)
 		expect(liveMatches(message, 'prs', null)).toBe(false)
 		expect(liveMatches(message, null, ['Fern', 'ab'.repeat(32)])).toBe(true)

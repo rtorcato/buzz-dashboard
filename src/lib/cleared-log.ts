@@ -32,7 +32,10 @@ export function diffLog(
 	return {
 		appeared: items.filter((i) => !logged.has(i.key)),
 		cleared: open
-			.filter((r) => !showing.has(r.key) && !down.includes(r.key.split(':')[0]))
+			.filter((r) => {
+				const [rule = ''] = r.key.split(':')
+				return !showing.has(r.key) && !down.includes(rule)
+			})
 			.map((r) => r.key),
 		// Includes an item that cleared this pass, so a quick ack still counts.
 		acked: open.filter((r) => !r.acked && mutes[r.key]?.until === null).map((r) => r.key),
@@ -60,14 +63,17 @@ export function clearedStats(rows: LogRow[], since: number): ClearedStats {
 export function medianByRule(rows: LogRow[]): Record<string, number> {
 	const by: Record<string, number[]> = {}
 	for (const r of rows) {
-		by[r.rule] ??= []
-		by[r.rule].push(r.clearedAt - r.appearedAt)
+		const times = by[r.rule] ?? []
+		times.push(r.clearedAt - r.appearedAt)
+		by[r.rule] = times
 	}
 	return Object.fromEntries(
 		Object.entries(by).map(([rule, ms]) => {
 			ms.sort((a, b) => a - b)
 			const mid = Math.floor(ms.length / 2)
-			return [rule, ms.length % 2 ? ms[mid] : (ms[mid - 1] + ms[mid]) / 2]
+			// Each list has at least one time, so these indexes exist.
+			const hi = ms[mid] ?? 0
+			return [rule, ms.length % 2 ? hi : ((ms[mid - 1] ?? 0) + hi) / 2]
 		})
 	)
 }

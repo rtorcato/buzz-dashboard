@@ -89,8 +89,8 @@ export function parseCommit(message: string): Pick<Commit, 'subject' | 'type' | 
 	const m = CC_RE.exec(line.trim())
 	const footer = /^BREAKING[ -]CHANGE:/m.test(rest.join('\n'))
 	return {
-		subject: (m ? m[3] : line).trim(),
-		type: m ? m[1].toLowerCase() : null,
+		subject: (m ? (m[3] ?? '') : line).trim(),
+		type: m ? (m[1] ?? '').toLowerCase() : null,
 		breaking: Boolean(m?.[2]) || footer,
 		pr: pr ? Number(pr[1]) : null,
 	}
@@ -118,7 +118,7 @@ export function tagVersion(tag: string): string | null {
 export function nextTag(tag: string, bump: Bump): string | null {
 	const m = SEMVER_RE.exec(tag)
 	if (!m) return null
-	let [major, minor, patch] = [m[1], m[2], m[3]].map(Number)
+	let [major = 0, minor = 0, patch = 0] = [m[1], m[2], m[3]].map(Number)
 	const pre = m[0].includes('-')
 	if (bump === 'major') [major, minor, patch] = [major + 1, 0, 0]
 	else if (bump === 'minor') [minor, patch] = [minor + 1, 0]
@@ -364,7 +364,7 @@ export function toRepo(list: NonNullable<RawListRepo>, detail: RawDetail): RepoR
 		head: head
 			? {
 					short: head.abbreviatedOid,
-					subject: head.message.split('\n')[0],
+					subject: head.message.split('\n')[0] ?? '',
 				}
 			: null,
 		waiting: [],
@@ -473,7 +473,7 @@ export async function getReleases(token: string): Promise<Releases> {
 		const chunk = watched.slice(i, i + PER_REQUEST)
 		const vars: Record<string, string> = {}
 		chunk.forEach((r, j) => {
-			const [o, n] = r.nameWithOwner.split('/')
+			const [o = '', n = ''] = r.nameWithOwner.split('/')
 			vars[`o${j}`] = o
 			vars[`n${j}`] = n
 		})

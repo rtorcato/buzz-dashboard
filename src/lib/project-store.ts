@@ -361,8 +361,8 @@ async function writeLinks(tx: Tx, hive: string, projectId: string, links: Links)
 					ne(projectRepos.projectId, projectId)
 				)
 			)
-		if (held.length) {
-			const [h] = held
+		const [h] = held
+		if (h) {
 			throw new RegistryError(`${h.repo} is already in project ${h.slug}`, 409)
 		}
 		if (add.some((r) => r.primary)) {
@@ -566,6 +566,8 @@ export function createProject(
 					revision: 1,
 				})
 				.returning()
+			// An insert returns the row it wrote.
+			if (!p) throw new Error('The project was not saved.')
 			await writeLinks(tx, hive, p.id, input)
 			const after = { ...fieldsOf(p), ...(await currentLinks(tx, hive, p.id)) }
 			await tx.insert(registryRevisions).values({

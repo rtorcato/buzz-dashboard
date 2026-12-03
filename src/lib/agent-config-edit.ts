@@ -207,7 +207,7 @@ export function revisionTemplate(
 	const type = tagOf(head, 'type') as ArtifactType
 	const settings = type === SETTINGS_TYPE
 	const kept = head.tags.filter(
-		([name]) => !OWN_TAGS.has(name) && !(settings && (name === 'preset' || name === 'note'))
+		([name = '']) => !OWN_TAGS.has(name) && !(settings && (name === 'preset' || name === 'note'))
 	)
 	const summary = note?.trim()
 	return {
@@ -264,30 +264,35 @@ export function lineDiff(before: string, after: string): DiffLine[] {
 	const b = after.split('\n')
 	const w = b.length + 1
 	const lcs = new Uint32Array((a.length + 1) * w)
+	// Every index read here is inside the table, so the fallback never applies.
+	const lcsAt = (i: number, j: number): number => lcs[i * w + j] ?? 0
 	for (let i = a.length - 1; i >= 0; i--) {
 		for (let j = b.length - 1; j >= 0; j--) {
 			lcs[i * w + j] =
-				a[i] === b[j]
-					? lcs[(i + 1) * w + j + 1] + 1
-					: Math.max(lcs[(i + 1) * w + j], lcs[i * w + j + 1])
+				a[i] === b[j] ? lcsAt(i + 1, j + 1) + 1 : Math.max(lcsAt(i + 1, j), lcsAt(i, j + 1))
 		}
 	}
 	const out: DiffLine[] = []
 	let i = 0
 	let j = 0
 	while (i < a.length && j < b.length) {
-		if (a[i] === b[j]) {
-			out.push({ op: ' ', text: a[i] })
+		// i < a.length and j < b.length, so both lines exist.
+		const lineA = a[i] ?? ''
+		const lineB = b[j] ?? ''
+		if (lineA === lineB) {
+			out.push({ op: ' ', text: lineA })
 			i++
 			j++
-		} else if (lcs[(i + 1) * w + j] >= lcs[i * w + j + 1]) {
-			out.push({ op: '-', text: a[i++] })
+		} else if (lcsAt(i + 1, j) >= lcsAt(i, j + 1)) {
+			out.push({ op: '-', text: lineA })
+			i++
 		} else {
-			out.push({ op: '+', text: b[j++] })
+			out.push({ op: '+', text: lineB })
+			j++
 		}
 	}
-	while (i < a.length) out.push({ op: '-', text: a[i++] })
-	while (j < b.length) out.push({ op: '+', text: b[j++] })
+	for (; i < a.length; i++) out.push({ op: '-', text: a[i] ?? '' })
+	for (; j < b.length; j++) out.push({ op: '+', text: b[j] ?? '' })
 	return out
 }
 

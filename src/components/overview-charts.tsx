@@ -10,14 +10,17 @@ import { dayName, hourLabel } from '@/lib/overview-range'
 
 /** A smooth path through points (Catmull-Rom as cubic Béziers), y clamped. */
 export function smoothPath(pts: [number, number][], minY: number, maxY: number): string {
-	if (pts.length === 0) return ''
-	if (pts.length === 1) return `M${pts[0][0]},${pts[0][1]}`
+	const [first] = pts
+	if (!first) return ''
+	if (pts.length === 1) return `M${first[0]},${first[1]}`
 	const clamp = (y: number) => Math.min(maxY, Math.max(minY, y))
-	let d = `M${pts[0][0]},${pts[0][1]}`
+	let d = `M${first[0]},${first[1]}`
 	for (let i = 0; i < pts.length - 1; i++) {
-		const p0 = pts[i - 1] ?? pts[i]
 		const p1 = pts[i]
 		const p2 = pts[i + 1]
+		// i stays below the last index, so both points exist.
+		if (!p1 || !p2) continue
+		const p0 = pts[i - 1] ?? p1
 		const p3 = pts[i + 2] ?? p2
 		const c1x = p1[0] + (p2[0] - p0[0]) / 6
 		const c1y = clamp(p1[1] + (p2[1] - p0[1]) / 6)
@@ -335,12 +338,12 @@ export function Heatmap({
 					<div key={d} className="contents">
 						<span className="text-[11px] leading-3 text-faint">{dayName(d)}</span>
 						<div className="grid grid-cols-24 gap-0.5">
-							{grid[d].map((n, h) => (
+							{grid[d]?.map((n, h) => (
 								<span
 									// biome-ignore lint/suspicious/noArrayIndexKey: fixed 24 hours
 									key={h}
 									title={`${dayName(d)} ${hourLabel(h, true)} · ${n} ${unit}`}
-									className={cn('h-3 rounded-[3px]', STEP_BG[steps[d][h]])}
+									className={cn('h-3 rounded-[3px]', STEP_BG[steps[d]?.[h] ?? 0])}
 								/>
 							))}
 						</div>
@@ -374,7 +377,7 @@ export function Heatmap({
 					{ORDER.map((d) => (
 						<tr key={d}>
 							<th scope="row">{dayName(d)}</th>
-							{grid[d].map((n, h) => (
+							{grid[d]?.map((n, h) => (
 								// biome-ignore lint/suspicious/noArrayIndexKey: fixed 24 hours
 								<td key={h}>{n}</td>
 							))}

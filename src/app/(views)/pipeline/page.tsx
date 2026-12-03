@@ -341,7 +341,7 @@ async function Flow({
 								'Slowest step',
 								(r) => {
 									const i = slowestIndex(r.steps)
-									return i === null ? '—' : STEPS[i]
+									return i === null ? '—' : (STEPS[i] ?? '—')
 								},
 							]}
 						/>

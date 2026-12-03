@@ -63,7 +63,7 @@ export function zoneParts(at: number, timeZone: string): ZoneParts {
 		hour: Number(p['hour']) % 24,
 		minute: Number(p['minute']),
 		second: Number(p['second']),
-		weekday: WEEKDAYS.indexOf(p['weekday']),
+		weekday: WEEKDAYS.indexOf(p['weekday'] ?? ''),
 	}
 }
 

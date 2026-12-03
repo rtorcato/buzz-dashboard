@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { schnorr } from '@noble/curves/secp256k1.js'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NostrEvent } from './relay'
+import { defined } from './test-helpers'
 
 vi.mock('server-only', () => ({}))
 const queryRelay = vi.fn()
@@ -74,7 +75,7 @@ describe('fetchAvatar', () => {
 		expect(queryRelay).toHaveBeenCalledWith(env, [{ kinds: [0], authors: [agent] }])
 		const [url, init] = f.mock.calls[0] as unknown as [string, RequestInit]
 		expect(url).toBe(media)
-		const auth = (init.headers as Record<string, string>)['authorization']
+		const auth = defined((init.headers as Record<string, string>)['authorization'], 'the header')
 		const event = JSON.parse(Buffer.from(auth.replace('Nostr ', ''), 'base64').toString())
 		expect(event.kind).toBe(24242)
 		expect(event.tags).toContainEqual(['x', sha])

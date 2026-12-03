@@ -35,7 +35,9 @@ const median = (xs: number[]): number | null => {
 	if (xs.length === 0) return null
 	const s = xs.toSorted((a, b) => a - b)
 	const mid = Math.floor(s.length / 2)
-	return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2
+	// xs is not empty, so the middle values exist.
+	const hi = s[mid] ?? 0
+	return s.length % 2 ? hi : ((s[mid - 1] ?? 0) + hi) / 2
 }
 
 export type ProjectKpis = {

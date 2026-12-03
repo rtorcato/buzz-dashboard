@@ -85,9 +85,9 @@ export function sampleHive(): Hive {
 		picture: null,
 		pubkeys: [fakeKey(name)],
 		lastSeenAt: t - ago,
-		workingOn: texts[0],
+		workingOn: texts[0] ?? null,
 		homeChannel: channel,
-		messagesToday: daily[6],
+		messagesToday: daily[6] ?? 0,
 		daily,
 		messages: texts.map((text, i) => ({
 			id: `${name}-${i}`,
@@ -362,8 +362,10 @@ export function sampleJobs(): JobsFeed {
 			ref: 'config/launchd @ abc1234',
 		},
 	}))
+	const template = jobs[3]
+	if (!template) return { publishedAt: t - 120, host: 'M4 · example-mac', jobs }
 	jobs.push({
-		...jobs[3],
+		...template,
 		label: 'example.hive.daily-summary',
 		name: 'daily-summary',
 		purpose: 'Posts the end-of-day summary',

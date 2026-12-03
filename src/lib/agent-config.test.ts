@@ -14,6 +14,7 @@ import {
 	settingsProblem,
 	uuidv5,
 } from './agent-config'
+import { defined } from './test-helpers'
 
 const SELF = 'f'.repeat(64)
 const OWNER = 'b'.repeat(64)
@@ -166,13 +167,13 @@ describe('readAgentConfig', () => {
 		expect(c.updatedAt).toBe(1_800_000_100)
 		// Discovery names the owner and the agent's label; the heads name the
 		// channel, as NIP-CL requires for a system channel.
-		expect(calls[0][1]).toMatchObject({
+		expect(defined(calls[0])[1]).toMatchObject({
 			kinds: [39000],
 			authors: [SELF],
 			'#P': [OWNER],
 			'#t': [AGENT],
 		})
-		expect(calls[1][1]).toMatchObject({ '#h': [CH], artifact: 'current' })
+		expect(defined(calls[1])[1]).toMatchObject({ '#h': [CH], artifact: 'current' })
 		expect(calls[2]).toEqual([
 			'count',
 			expect.objectContaining({ artifact: 'history', '#h': [CH] }),

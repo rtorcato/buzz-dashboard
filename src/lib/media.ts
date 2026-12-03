@@ -59,7 +59,10 @@ const KEY_RE = /^([^/]+)\/(\d{4}-\d{2}-\d{2})\/([^/]+)$/
 
 export function parseKey(o: MediaObject): MediaFile {
 	const m = KEY_RE.exec(o.key)
-	if (m) return { ...o, repo: m[1], date: m[2], name: m[3] }
+	const [, repo, date, name] = m ?? []
+	if (repo !== undefined && date !== undefined && name !== undefined) {
+		return { ...o, repo, date, name }
+	}
 	return {
 		...o,
 		repo: OTHER,
@@ -95,7 +98,7 @@ function decodeXml(s: string): string {
 	return s.replace(/&(#x[0-9a-f]+|#\d+|\w+);/gi, (whole, ent: string) => {
 		if (ent[0] !== '#') return XML_ENTITIES[ent] ?? whole
 		const code =
-			ent[1].toLowerCase() === 'x' ? Number.parseInt(ent.slice(2), 16) : Number(ent.slice(1))
+			ent.charAt(1).toLowerCase() === 'x' ? Number.parseInt(ent.slice(2), 16) : Number(ent.slice(1))
 		return String.fromCodePoint(code)
 	})
 }
@@ -107,7 +110,7 @@ export function parseListing(xml: string): {
 	objects: MediaObject[]
 	next?: string
 } {
-	const objects = [...xml.matchAll(/<Contents>([\s\S]*?)<\/Contents>/g)].map(([, c]) => ({
+	const objects = [...xml.matchAll(/<Contents>([\s\S]*?)<\/Contents>/g)].map(([, c = '']) => ({
 		key: decodeXml(tag(c, 'Key') ?? ''),
 		size: Number(tag(c, 'Size') ?? 0),
 		modified: Date.parse(tag(c, 'LastModified') ?? ''),

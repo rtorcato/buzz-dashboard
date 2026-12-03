@@ -23,6 +23,7 @@ import {
 } from './needs-you'
 import type { Releases, RepoRelease } from './releases'
 import type { StatusFeed } from './status-feed'
+import { defined } from './test-helpers'
 
 vi.mock('next/server', () => ({ connection: async () => {} }))
 const loadHive = vi.hoisted(() => vi.fn())
@@ -507,11 +508,13 @@ describe('configFailures', () => {
 	})
 
 	it('names the relay when BUZZ_* is missing', () => {
-		const [f] = configFailures({
-			...ok,
-			BUZZ_RELAY_URL: '',
-			BUZZ_PRIVATE_KEY: undefined,
-		})
+		const f = defined(
+			configFailures({
+				...ok,
+				BUZZ_RELAY_URL: '',
+				BUZZ_PRIVATE_KEY: undefined,
+			})[0]
+		)
 		expect(f.source).toBe('the Buzz relay')
 		expect(f.detail).toContain('BUZZ_RELAY_URL and BUZZ_PRIVATE_KEY are not set')
 	})

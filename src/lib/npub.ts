@@ -8,7 +8,7 @@ function polymod(values: number[]) {
 	for (const v of values) {
 		const top = chk >>> 25
 		chk = ((chk & 0x1ffffff) << 5) ^ v
-		for (let i = 0; i < 5; i++) if ((top >>> i) & 1) chk ^= GEN[i]
+		for (let i = 0; i < 5; i++) if ((top >>> i) & 1) chk ^= GEN[i] ?? 0
 	}
 	return chk
 }

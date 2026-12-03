@@ -1,4 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest'
+import { defined } from './test-helpers'
 
 // Channel URLs are secrets (#45): never stored in plaintext, and an alert
 // only counts as sent once a channel takes it.
@@ -93,8 +94,8 @@ it('stores a channel URL encrypted and adds it to every rule', async () => {
 	await addChannel('ntfy', URL_)
 	expect(JSON.stringify(store.get('alerts'))).not.toContain('secret')
 	const config = await loadAlerts()
-	expect(config.channels[0].target).toBe(URL_)
-	const id = config.channels[0].id
+	expect(defined(config.channels[0]).target).toBe(URL_)
+	const id = defined(config.channels[0]).id
 	expect(config.rules.merge?.channels).toEqual([id])
 	await removeChannel(id)
 	expect((await loadAlerts()).rules.merge?.channels).toEqual([])
@@ -174,7 +175,7 @@ it("keeps an item open while its source didn't answer", async () => {
 		acked: false,
 	})
 	await runAlerts(noon)
-	expect(log[0].clearedAt).toBeNull()
+	expect(defined(log[0]).clearedAt).toBeNull()
 })
 
 it('alerts on an ai-blocked issue right away, once', async () => {
@@ -305,7 +306,7 @@ it('sets up Buzz DM, and sends alerts as DMs to the owner (#83)', async () => {
 	const calls = () => fetchMock.mock.calls as unknown as [string, RequestInit][]
 	const kinds = () => calls().map(([, init]) => JSON.parse(String(init.body)).kind)
 	expect(kinds()).toEqual([41010, 9])
-	expect(calls()[0][0]).toBe('https://relay.test/events')
+	expect(defined(calls()[0])[0]).toBe('https://relay.test/events')
 
 	// The DM is remembered: the hourly repeat only posts the message.
 	fetchMock.mockClear()

@@ -430,7 +430,9 @@ export async function runAlerts(now = Date.now()) {
 		}
 		// Retried next pass only if no channel took it.
 		if (sent.some((r) => r.status === 'fulfilled')) {
-			state[item.key] = { ...state[item.key], sent: now }
+			// dueAlerts records every item it was given, so the entry is there.
+			const entry = state[item.key]
+			if (entry) state[item.key] = { ...entry, sent: now }
 		}
 	}
 	await setSetting(STATE_KEY, state)

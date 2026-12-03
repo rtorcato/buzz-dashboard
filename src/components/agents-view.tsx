@@ -71,7 +71,7 @@ const STATUS: Record<AgentStatus, { label: string; icon: LucideIcon; tone: strin
 const FILTERS = ['all', 'active', 'quiet', 'stopped'] as const
 type Filter = (typeof FILTERS)[number]
 
-const capitalize = (s: string) => s[0].toUpperCase() + s.slice(1)
+const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
 /** The status feed's age; null when it isn't reported. */
 export type FeedInfo = { publishedAt: number; stale: boolean } | null

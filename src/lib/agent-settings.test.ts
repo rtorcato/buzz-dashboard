@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { desktopSteps, stepsText } from './agent-settings'
+import { defined } from './test-helpers'
 
 describe('desktopSteps', () => {
 	it('names the agent and the new value', () => {
@@ -12,7 +13,7 @@ describe('desktopSteps', () => {
 	})
 
 	it('asks to start a stopped agent', () => {
-		expect(desktopSteps('Bumble', 'Effort', 'high', true)[2].join('')).toBe(
+		expect(defined(desktopSteps('Bumble', 'Effort', 'high', true)[2]).join('')).toBe(
 			'Save, then Start Bumble so it loads the new value.'
 		)
 	})

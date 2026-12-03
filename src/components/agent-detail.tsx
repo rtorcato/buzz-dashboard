@@ -94,13 +94,15 @@ export function AgentDetail({
 }) {
 	const status = agentStatus(a, now, runtime)
 	const week = a.daily.reduce((n, d) => n + d, 0)
-	const days7 = Array.from({ length: 7 }, (_, i) => {
+	const dayStartBack = (back: number) => {
 		const d = new Date(now * 1000)
 		d.setHours(0, 0, 0, 0)
-		d.setDate(d.getDate() - (6 - i))
+		d.setDate(d.getDate() - back)
 		return d.getTime() / 1000
-	})
-	const opened7 = (prs ?? []).filter((p) => p.createdAt >= days7[0])
+	}
+	const days7 = Array.from({ length: 7 }, (_, i) => dayStartBack(6 - i))
+	const weekStart = dayStartBack(6)
+	const opened7 = (prs ?? []).filter((p) => p.createdAt >= weekStart)
 	const medianMerge = median(
 		(prs ?? [])
 			.filter((p) => p.mergedAt !== null && p.mergedAt >= now - 7 * 86_400)
@@ -376,7 +378,9 @@ function TurnsAndErrors({
 }) {
 	const ranges = RANGES.filter((r) => r <= daily.length)
 	const [pick, setRange] = useState<number>(14)
-	const range = ranges.includes(pick as (typeof RANGES)[number]) ? pick : ranges[ranges.length - 1]
+	const range = ranges.includes(pick as (typeof RANGES)[number])
+		? pick
+		: (ranges.at(-1) ?? daily.length)
 	const labels = Array.from({ length: range }, (_, i) =>
 		new Date((now - (range - 1 - i) * 86_400) * 1000).toLocaleDateString('en-US', {
 			month: 'short',
@@ -566,7 +570,8 @@ function Reviewers({ logins }: { logins: string[] }) {
 
 /** Home #channel, Model, Uptime and the truncated npub, in the hero. */
 function MetaRow({ agent: a, runtime: r, now }: { agent: Agent; runtime?: Runtime; now: number }) {
-	const npub = npubEncode(a.pubkeys[0])
+	const [pubkey] = a.pubkeys
+	const npub = pubkey ? npubEncode(pubkey) : ''
 	const items: [string, ReactNode][] = [
 		...(a.homeChannel
 			? ([
@@ -668,10 +673,11 @@ function Channels({ groups }: { groups: DayGroup[] }) {
 		if (m.channel) counts.set(m.channel, (counts.get(m.channel) ?? 0) + 1)
 	}
 	const top = [...counts].sort((x, y) => y[1] - x[1]).slice(0, 5)
-	if (top.length === 0) {
+	const [busiest] = top
+	if (!busiest) {
 		return <p className="text-sm text-muted-foreground">No messages this week.</p>
 	}
-	const max = top[0][1]
+	const max = busiest[1]
 	return (
 		<ul className="space-y-3 text-sm">
 			{top.map(([channel, n]) => (
@@ -696,7 +702,8 @@ function Channels({ groups }: { groups: DayGroup[] }) {
 }
 
 function Identity({ agent: a }: { agent: Agent }) {
-	const npub = npubEncode(a.pubkeys[0])
+	const [pubkey] = a.pubkeys
+	const npub = pubkey ? npubEncode(pubkey) : ''
 	const older = a.pubkeys.length - 1
 	return (
 		<div className="space-y-2 text-sm">

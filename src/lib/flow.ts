@@ -138,7 +138,9 @@ export function median(xs: number[]): number | null {
 	if (!xs.length) return null
 	const s = xs.toSorted((a, b) => a - b)
 	const mid = s.length >> 1
-	return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2
+	// xs is not empty, so the middle values exist.
+	const hi = s[mid] ?? 0
+	return s.length % 2 ? hi : ((s[mid - 1] ?? 0) + hi) / 2
 }
 
 /** "1d 4h", "9h 20m", "45m"; under a minute is "0m". */
@@ -187,12 +189,17 @@ export function summarize(prs: FlowPr[], now: number, days: number): FlowSummary
 }
 
 /** The median of each step over `prs`, in STEPS order. */
-export const stepMedians = (prs: FlowPr[], now: number) =>
-	STEPS.map((_, i) => median(prs.map((p) => stepTimes(p, now)[i]))) as [
-		number | null,
-		number | null,
-		number | null,
+export const stepMedians = (
+	prs: FlowPr[],
+	now: number
+): [number | null, number | null, number | null] => {
+	const times = prs.map((p) => stepTimes(p, now))
+	return [
+		median(times.map((t) => t[0])),
+		median(times.map((t) => t[1])),
+		median(times.map((t) => t[2])),
 	]
+}
 
 /** Long enough to count a PR as one that waited in the slowest step. */
 export const LONG_WAIT_S = 12 * 3600
@@ -226,7 +233,7 @@ export function slowestStep(merged: FlowPr[], prevMerged: FlowPr[], now: number)
 				step,
 				median: c,
 				ratio,
-				waited: merged.filter((pr) => stepTimes(pr, now)[step] >= LONG_WAIT_S),
+				waited: merged.filter((pr) => (stepTimes(pr, now)[step] ?? 0) >= LONG_WAIT_S),
 			}
 		}
 	})

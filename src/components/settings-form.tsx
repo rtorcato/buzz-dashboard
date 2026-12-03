@@ -39,7 +39,7 @@ import {
 	VIEWS,
 } from '@/lib/settings'
 
-const capitalize = (s: string) => s[0].toUpperCase() + s.slice(1)
+const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
 type Option<T extends string> = { value: T; label: string; icon?: ReactNode }
 

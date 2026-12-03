@@ -20,6 +20,7 @@ import {
 	slugOfPath,
 	withProject,
 } from './project-scope'
+import { defined } from './test-helpers'
 
 const project = (over: Partial<ScopeProject> = {}): ScopeProject => ({
 	slug: 'db-common',
@@ -288,7 +289,8 @@ describe('scopeNeedsYou', () => {
 			],
 		}
 		const only = (repo: string) =>
-			scopeNeedsYou([mixed], scopeOfProject(project({ repos: [repo], agents: [] })))[0].title
+			defined(scopeNeedsYou([mixed], scopeOfProject(project({ repos: [repo], agents: [] })))[0])
+				.title
 		expect(only('o/a')).toBe('1 issue blocked')
 		expect(only('o/b')).toBe('1 item blocked')
 	})

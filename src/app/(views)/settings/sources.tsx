@@ -82,8 +82,9 @@ async function githubLine(token: string | undefined) {
 /** The address this page was opened at, for the endpoints agents post to. */
 async function origin() {
 	const h = await headers()
-	const proto = (h.get('x-forwarded-proto') ?? 'https').split(',')[0].trim()
-	const at = (h.get('x-forwarded-host') ?? h.get('host') ?? '').split(',')[0].trim()
+	// split always returns at least one piece, so the fallbacks never apply.
+	const proto = (h.get('x-forwarded-proto') ?? 'https').split(',')[0]?.trim() ?? ''
+	const at = (h.get('x-forwarded-host') ?? h.get('host') ?? '').split(',')[0]?.trim() ?? ''
 	return `${proto}://${at}`
 }
 

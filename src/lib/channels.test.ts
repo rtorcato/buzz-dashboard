@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { buildChannelMap, type ChannelMap, inTab, unreadableByAgent } from './channels'
 import type { NostrEvent } from './relay'
+import { defined } from './test-helpers'
 
 const hex = (c: string) => c.repeat(64)
 const DASH = hex('d')
@@ -106,8 +107,8 @@ describe('project mapping', () => {
 describe('members and order', () => {
 	it('names agents first and leaves people unnamed', () => {
 		const [first, second] = row(build(), 'app').members
-		expect(first.name).toBe('Fern')
-		expect(second.name).toBeNull()
+		expect(defined(first).name).toBe('Fern')
+		expect(defined(second).name).toBeNull()
 	})
 	it('sorts live channels by newest message, archived last', () => {
 		const m = build({ lastMessageByName: { general: 50, secret: 90 } })

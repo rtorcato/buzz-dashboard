@@ -14,6 +14,7 @@ import {
 	toPrs,
 	topLabels,
 } from './flow'
+import { defined } from './test-helpers'
 
 const H = 3600
 const D = 86_400
@@ -55,20 +56,22 @@ const pr = (over: Partial<FlowPr> = {}): FlowPr => ({
 
 describe('toPrs', () => {
 	it("reads review times and skips the author's own reviews", () => {
-		const [p] = toPrs([
-			ev('pr_opened', NOW - 10 * H),
-			// A reply to a review thread is a COMMENTED review by the author.
-			ev('pr_reviewed', NOW - 9 * H, {
-				state: 'COMMENTED',
-				reviewer: 'acme-bot',
-			}),
-			ev('pr_reviewed', NOW - 8 * H, {
-				state: 'CHANGES_REQUESTED',
-				reviewer: 'alice',
-			}),
-			ev('pr_reviewed', NOW - 4 * H, { state: 'APPROVED', reviewer: 'alice' }),
-			ev('pr_merged', NOW - H),
-		])
+		const p = defined(
+			toPrs([
+				ev('pr_opened', NOW - 10 * H),
+				// A reply to a review thread is a COMMENTED review by the author.
+				ev('pr_reviewed', NOW - 9 * H, {
+					state: 'COMMENTED',
+					reviewer: 'acme-bot',
+				}),
+				ev('pr_reviewed', NOW - 8 * H, {
+					state: 'CHANGES_REQUESTED',
+					reviewer: 'alice',
+				}),
+				ev('pr_reviewed', NOW - 4 * H, { state: 'APPROVED', reviewer: 'alice' }),
+				ev('pr_merged', NOW - H),
+			])[0]
+		)
 		expect(p).toMatchObject({
 			key: 'acme/app#1',
 			agent: 'Shockwave',
@@ -177,7 +180,10 @@ describe('slowestStep', () => {
 describe('groupBy and slowestIndex', () => {
 	it('groups merged PRs, most merged first', () => {
 		const rows = groupBy(
-			[...merges(0, [2, 4]), { ...merges(5, [1])[0], repo: 'acme/api', key: 'acme/api#5' }],
+			[
+				...merges(0, [2, 4]),
+				{ ...defined(merges(5, [1])[0]), repo: 'acme/api', key: 'acme/api#5' },
+			],
 			(p) => p.repo,
 			NOW
 		)
@@ -185,8 +191,8 @@ describe('groupBy and slowestIndex', () => {
 			['acme/app', 2],
 			['acme/api', 1],
 		])
-		expect(rows[0].steps).toEqual([H, 0, 3 * H])
-		expect(slowestIndex(rows[0].steps)).toBe(2)
+		expect(defined(rows[0]).steps).toEqual([H, 0, 3 * H])
+		expect(slowestIndex(defined(rows[0]).steps)).toBe(2)
 		expect(slowestIndex([null, null, null])).toBeNull()
 	})
 })
