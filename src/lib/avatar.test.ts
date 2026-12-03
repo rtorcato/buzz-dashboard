@@ -74,7 +74,7 @@ describe('fetchAvatar', () => {
 		expect(queryRelay).toHaveBeenCalledWith(env, [{ kinds: [0], authors: [agent] }])
 		const [url, init] = f.mock.calls[0] as unknown as [string, RequestInit]
 		expect(url).toBe(media)
-		const auth = (init.headers as Record<string, string>).authorization
+		const auth = (init.headers as Record<string, string>)['authorization']
 		const event = JSON.parse(Buffer.from(auth.replace('Nostr ', ''), 'base64').toString())
 		expect(event.kind).toBe(24242)
 		expect(event.tags).toContainEqual(['x', sha])

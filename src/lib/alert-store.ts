@@ -312,7 +312,7 @@ async function currentItems(
 			})
 		}
 	}
-	const reads = githubReads(excludedLabels(process.env.NEEDS_YOU_EXCLUDE_LABELS))
+	const reads = githubReads(excludedLabels(process.env['NEEDS_YOU_EXCLUDE_LABELS']))
 	const silent = ruleOf(config, 'silent')
 	if (reads.length || silent.on) {
 		const { github } = await readGitHub()
@@ -369,8 +369,8 @@ async function currentItems(
 			}
 		}
 	}
-	const { releases } = process.env.GITHUB_TOKEN ? await readReleases() : { releases: null }
-	if (process.env.GITHUB_TOKEN && !releases) {
+	const { releases } = process.env['GITHUB_TOKEN'] ? await readReleases() : { releases: null }
+	if (process.env['GITHUB_TOKEN'] && !releases) {
 		complete = false
 		down.push('release')
 	}

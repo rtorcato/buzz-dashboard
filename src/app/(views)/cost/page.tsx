@@ -73,8 +73,8 @@ export default async function CostPage({ searchParams }: PageProps<'/cost'>) {
 	if (!historyEnabled()) notFound()
 	const params = await searchParams
 	const { scope, projects } = await loadRequestScope(params)
-	const range: CostRange = ownKey(COST_RANGES, one(params.range), DEFAULT_COST_RANGE)
-	const unit: CostUnit = one(params.unit) === 'tokens' ? 'tokens' : 'cost'
+	const range: CostRange = ownKey(COST_RANGES, one(params['range']), DEFAULT_COST_RANGE)
+	const unit: CostUnit = one(params['unit']) === 'tokens' ? 'tokens' : 'cost'
 	const days = COST_RANGES[range]
 
 	const header = (
@@ -124,7 +124,7 @@ export default async function CostPage({ searchParams }: PageProps<'/cost'>) {
 	const s = summarizeCost(rows, starts, days, unit)
 	const names = tierNames(s.tiers)
 	const period = days === 7 ? 'last 7 days' : `last ${days} days`
-	const showAll = one(params.agents) === 'all'
+	const showAll = one(params['agents']) === 'all'
 	// Only the owner signer's per-turn reports (#43) carry a channel.
 	const tagged = Boolean(await signerRecord())
 	const week = new Date(now.getTime() - 7 * 86_400_000)

@@ -305,7 +305,7 @@ export default async function TimelinePage({ searchParams }: PageProps<'/timelin
 		)
 	}
 
-	const limit = Math.min(MAX_ROWS, Math.max(PAGE_SIZE, Number(params.n) || PAGE_SIZE))
+	const limit = Math.min(MAX_ROWS, Math.max(PAGE_SIZE, Number(params['n']) || PAGE_SIZE))
 	const days = dayStarts(now, RANGES[filters.range].days)
 	const query: EventQuery = {
 		since: new Date(days[0] * 1000),

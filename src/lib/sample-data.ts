@@ -10,7 +10,7 @@ import type { Runtime, StatusFeed } from './status-feed'
 // name, key, channel and repo here is made up. It loads only with
 // BUZZ_SAMPLE_DATA=1 under `next dev`, never in a production build.
 export const sampleMode = () =>
-	process.env.BUZZ_SAMPLE_DATA === '1' && process.env.NODE_ENV !== 'production'
+	process.env['BUZZ_SAMPLE_DATA'] === '1' && process.env.NODE_ENV !== 'production'
 
 const nowS = () => Math.floor(Date.now() / 1000)
 const fakeKey = (name: string) => createHash('sha256').update(`sample-${name}`).digest('hex')

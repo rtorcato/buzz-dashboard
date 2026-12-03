@@ -35,7 +35,7 @@ describe('config store', () => {
 		const pub = ensureDashboardKey(p)
 		expect(pub).toMatch(/^[0-9a-f]{64}$/)
 		expect(ensureDashboardKey(p)).toBe(pub)
-		expect(pub).not.toBe(readSavedConfig(p).BUZZ_PRIVATE_KEY)
+		expect(pub).not.toBe(readSavedConfig(p)['BUZZ_PRIVATE_KEY'])
 	})
 
 	it('readServerEnv falls back to saved config, env wins', () => {

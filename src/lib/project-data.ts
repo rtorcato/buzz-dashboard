@@ -70,7 +70,7 @@ export async function loadRequestScope(
 	const projects = await loadScopeProjects()
 	return {
 		projects,
-		...resolveScope(projects, parseProjectParam(params.project)),
+		...resolveScope(projects, parseProjectParam(params['project'])),
 	}
 }
 

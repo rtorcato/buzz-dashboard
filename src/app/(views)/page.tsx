@@ -80,7 +80,7 @@ const hourOf = (at: number, timeZone: string) => hourLabel(zoneParts(at, timeZon
 export default async function OverviewPage({ searchParams }: PageProps<'/'>) {
 	const params = await searchParams
 	const history = historyEnabled()
-	const range = parseRange(one(params.range), history)
+	const range = parseRange(one(params['range']), history)
 	const nowD = new Date()
 	const now = Math.floor(nowD.getTime() / 1000)
 	// The browser sends Settings → Time zone (#153); without it, the server's.

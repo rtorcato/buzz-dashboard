@@ -95,7 +95,7 @@ function relay(answers: { channels?: ConfigEvent[]; heads?: ConfigEvent[]; count
 	const query = async (path: string, f: ConfigFilter) => {
 		calls.push([path, f])
 		if (path === 'count') return { count: answers.count }
-		if ((f.kinds as number[])[0] === 39000) return answers.channels ?? []
+		if ((f['kinds'] as number[])[0] === 39000) return answers.channels ?? []
 		return answers.heads ?? []
 	}
 	return { query, calls }

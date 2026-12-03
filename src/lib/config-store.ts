@@ -13,7 +13,7 @@ import { schnorr } from '@noble/curves/secp256k1.js'
 export type SavedConfig = Record<string, string>
 
 export function configPath(env: NodeJS.ProcessEnv = process.env): string {
-	return join(env.BUZZ_CONFIG_DIR || './data', 'config.json')
+	return join(env['BUZZ_CONFIG_DIR'] || './data', 'config.json')
 }
 
 export function readSavedConfig(path = configPath()): SavedConfig {
@@ -49,7 +49,7 @@ export function mergeConfig(
 // First visit to the key step: make the dashboard's own identity, once. Only
 // the public key leaves this module.
 export function ensureDashboardKey(path = configPath()): string {
-	let hex = readSavedConfig(path).BUZZ_PRIVATE_KEY
+	let hex = readSavedConfig(path)['BUZZ_PRIVATE_KEY']
 	if (!hex) {
 		hex = randomBytes(32).toString('hex')
 		saveConfig({ BUZZ_PRIVATE_KEY: hex }, path)
@@ -65,6 +65,6 @@ export function applySavedConfig(
 	env: Record<string, string | undefined> = process.env,
 	saved: SavedConfig = readSavedConfig()
 ): void {
-	if (saved.SETUP_DONE !== '1') return
+	if (saved['SETUP_DONE'] !== '1') return
 	for (const [k, v] of Object.entries(saved)) if (!env[k]) env[k] = v
 }

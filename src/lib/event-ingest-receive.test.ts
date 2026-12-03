@@ -23,8 +23,8 @@ const fakeDb = {
 	execute: async () => ({
 		rows: tokens.map((t) => {
 			const ats = [...stored.values()]
-				.filter((e) => e.platform === t.platform)
-				.map((e) => e.at as Date)
+				.filter((e) => e['platform'] === t.platform)
+				.map((e) => e['at'] as Date)
 				.sort((a, b) => b.getTime() - a.getTime())
 			return {
 				platform: t.platform,
@@ -58,10 +58,10 @@ const fakeDb = {
 			onConflictDoNothing: () => ({
 				returning: async () => {
 					if (failInsert) throw new Error('db down')
-					const key = `${v.source} ${v.sourceId}`
+					const key = `${v['source']} ${v['sourceId']}`
 					if (stored.has(key)) return []
 					stored.set(key, v)
-					return [{ sourceId: v.sourceId }]
+					return [{ sourceId: v['sourceId'] }]
 				},
 			}),
 		}),

@@ -98,18 +98,18 @@ describe('buildHive', () => {
 
 	it('dedupes copies and folds aliases into one agent per name', () => {
 		expect(hive.agents.map((a) => a.name)).toEqual(['Shockwave', 'Bumble'])
-		expect(byName.Shockwave.pubkeys.sort()).toEqual(['comb1', 'woz'])
-		expect(byName.Bumble.pubkeys.sort()).toEqual(['bumble', 'bumble-old'])
+		expect(byName['Shockwave'].pubkeys.sort()).toEqual(['comb1', 'woz'])
+		expect(byName['Bumble'].pubkeys.sort()).toEqual(['bumble', 'bumble-old'])
 	})
 
 	it("keeps the current identity's profile, not the alias", () => {
-		expect(byName.Shockwave.role).toBe('Coding agent')
-		expect(byName.Shockwave.formerNames).toEqual(['Comb', 'Woz'])
-		expect(byName.Bumble.formerNames).toEqual([])
+		expect(byName['Shockwave'].role).toBe('Coding agent')
+		expect(byName['Shockwave'].formerNames).toEqual(['Comb', 'Woz'])
+		expect(byName['Bumble'].formerNames).toEqual([])
 	})
 
 	it("keeps the week's messages per agent, newest first", () => {
-		expect(byName.Shockwave.messages.map((m) => [m.text, m.channel])).toEqual([
+		expect(byName['Shockwave'].messages.map((m) => [m.text, m.channel])).toEqual([
 			['PR up: #1', 'general'],
 			['earlier today', 'reviews'],
 			['old name, still Shockwave', 'general'],
@@ -117,17 +117,17 @@ describe('buildHive', () => {
 	})
 
 	it('summarises activity across every folded identity', () => {
-		expect(byName.Shockwave).toMatchObject({
+		expect(byName['Shockwave']).toMatchObject({
 			lastSeenAt: at(7, 13),
 			workingOn: 'PR up: #1',
 			messagesToday: 2,
 			daily: [0, 0, 0, 0, 1, 0, 2],
 		})
-		expect(byName.Bumble.daily).toEqual([0, 0, 0, 0, 0, 1, 1])
+		expect(byName['Bumble'].daily).toEqual([0, 0, 0, 0, 0, 1, 1])
 	})
 
 	it('picks the channel an agent posts in most as home', () => {
-		expect(byName.Shockwave.homeChannel).toBe('general')
+		expect(byName['Shockwave'].homeChannel).toBe('general')
 	})
 
 	it("builds today's feed newest first, humans included", () => {
@@ -196,10 +196,10 @@ describe('buildHive', () => {
 			owner
 		)
 		const byName = Object.fromEntries(agents.map((a) => [a.name, a]))
-		expect(byName.Hound).toMatchObject({ lastSeenAt: null, workingOn: null })
+		expect(byName['Hound']).toMatchObject({ lastSeenAt: null, workingOn: null })
 		expect(byName['Hound (old)']).toBeUndefined()
 		// An archived copy no longer folds into the current agent.
-		expect(byName.Bumble.pubkeys).toEqual(['bumble'])
+		expect(byName['Bumble'].pubkeys).toEqual(['bumble'])
 		// History stays.
 		expect(feed.some((f) => f.text === 'still posting')).toBe(true)
 	})

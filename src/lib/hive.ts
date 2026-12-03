@@ -67,7 +67,7 @@ let aliasCache: {
 	map: Record<string, string>
 } | null = null
 
-export function aliases(raw = process.env.AGENT_ALIASES): Record<string, string> {
+export function aliases(raw = process.env['AGENT_ALIASES']): Record<string, string> {
 	if (aliasCache && aliasCache.raw === raw) return aliasCache.map
 	let map: Record<string, string> = {}
 	if (raw) {
@@ -155,13 +155,13 @@ function parseProfile(event: NostrEvent, owner: string): Profile {
 	try {
 		meta = JSON.parse(event.content)
 	} catch {}
-	const raw = String(meta.display_name || meta.name || '').trim() || event.pubkey.slice(0, 8)
+	const raw = String(meta['display_name'] || meta['name'] || '').trim() || event.pubkey.slice(0, 8)
 	return {
 		pubkey: event.pubkey,
 		name: agentName(raw),
 		formerName: isAlias(raw) ? raw : null,
-		role: String(meta.about ?? '').trim(),
-		picture: safePicture(meta.picture),
+		role: String(meta['about'] ?? '').trim(),
+		picture: safePicture(meta['picture']),
 		// Agents carry the owner's NIP-OA attestation; humans don't. A bare or
 		// forged tag would let any member pass as an agent.
 		isAgent: isAttested(event, owner),

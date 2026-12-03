@@ -371,7 +371,7 @@ export async function getGitHub(token: string, now = new Date()): Promise<GitHub
 		.map(toItem)
 		.sort((a, b) => b.createdAt - a.createdAt)
 	return {
-		claims: nodes(data.claims)
+		claims: nodes(data['claims'])
 			.map(toClaim)
 			.sort((a, b) => b.createdAt - a.createdAt),
 		prs,
@@ -428,7 +428,7 @@ function refresh(token: string): Promise<Fetched> {
 export async function readGitHub(): Promise<GitHubResult> {
 	// Read directly: readServerEnv() also demands the relay vars, and a relay
 	// misconfiguration shouldn't take GitHub down with it.
-	const token = process.env.GITHUB_TOKEN
+	const token = process.env['GITHUB_TOKEN']
 	if (!token) return { github: null, error: 'GITHUB_TOKEN is not set' }
 	const age = last ? Date.now() - Date.parse(last.fetchedAt) : Infinity
 	if (last && age < STALE_MS) {

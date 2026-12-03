@@ -87,7 +87,7 @@ it('opens a DM to the owner, then posts into it', async () => {
 	const fetchImpl = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
 		sent.push({
 			url: String(url),
-			auth: ((init as RequestInit).headers as Record<string, string>).authorization,
+			auth: ((init as RequestInit).headers as Record<string, string>)['authorization'],
 			body: JSON.parse(String((init as RequestInit).body)),
 		})
 		return Response.json({ accepted: true, dm_id: 'dm-1' })
@@ -100,9 +100,9 @@ it('opens a DM to the owner, then posts into it', async () => {
 	expect(sent.map((s) => s.url)).toEqual(['https://relay.test/events', 'https://relay.test/events'])
 	const [open, message] = sent.map((s) => s.body)
 	expect(open).toMatchObject({ kind: 41010, pubkey: pub(KEY) })
-	expect(open.tags).toContainEqual(['p', OWNER])
+	expect(open['tags']).toContainEqual(['p', OWNER])
 	expect(message).toMatchObject({ kind: 9, content: 'Gale is failing' })
-	expect(message.tags).toEqual([['h', 'dm-1']])
+	expect(message['tags']).toEqual([['h', 'dm-1']])
 	for (const s of sent) expect(s.auth).toMatch(/^Nostr /)
 })
 

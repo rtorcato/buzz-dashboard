@@ -91,11 +91,11 @@ export default async function ProjectPage({ params, searchParams }: Props) {
 
 	const nowMs = Date.now()
 	const now = Math.floor(nowMs / 1000)
-	const tab = parsePrTab(one(query.prs))
+	const tab = parsePrTab(one(query['prs']))
 	const [{ hive }, { github }, releases, activity, cost] = await Promise.all([
 		loadHive(),
 		loadGitHub(),
-		process.env.GITHUB_TOKEN ? loadReleases() : null,
+		process.env['GITHUB_TOKEN'] ? loadReleases() : null,
 		historyEnabled()
 			? listEvents({
 					since: new Date(nowMs - 14 * DAY_MS),

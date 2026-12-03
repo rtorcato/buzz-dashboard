@@ -35,7 +35,7 @@ export function setupOpen(
 	env: Record<string, string | undefined> = process.env,
 	saved = readSavedConfig()
 ): boolean {
-	if (saved.SETUP_DONE === '1') return false
+	if (saved['SETUP_DONE'] === '1') return false
 	return !RELAY_KEYS.every((k) => env[k])
 }
 

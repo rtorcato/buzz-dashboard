@@ -73,13 +73,13 @@ export function configFailures(env: Record<string, string | undefined>): SourceF
 			source: RELAY,
 			detail: `${missing.join(' and ')} ${missing.length > 1 ? 'are' : 'is'} not set, so Agents and Timeline can't load.`,
 		})
-	} else if (!/^[0-9a-f]{64}$/i.test(env.BUZZ_PRIVATE_KEY ?? '')) {
+	} else if (!/^[0-9a-f]{64}$/i.test(env['BUZZ_PRIVATE_KEY'] ?? '')) {
 		failures.push({
 			source: RELAY,
 			detail: "BUZZ_PRIVATE_KEY must be a 64-character hex key, so Agents and Timeline can't load.",
 		})
 	}
-	if (!env.GITHUB_TOKEN) {
+	if (!env['GITHUB_TOKEN']) {
 		failures.push({
 			source: 'GitHub',
 			detail: "GITHUB_TOKEN is not set, so Pipeline, Releases and this card can't load.",
@@ -378,9 +378,9 @@ export const getNeedsYou = cache(async (): Promise<NeedsYou> => {
 	const { feed } = await loadStatusFeed()
 	const paused = pausedRow(feed, Date.now() / 1000)
 	if (paused) rows.push(paused)
-	const excluded = excludedLabels(process.env.NEEDS_YOU_EXCLUDE_LABELS)
+	const excluded = excludedLabels(process.env['NEEDS_YOU_EXCLUDE_LABELS'])
 	const reads = githubReads(excluded)
-	const token = Boolean(process.env.GITHUB_TOKEN)
+	const token = Boolean(process.env['GITHUB_TOKEN'])
 	// Both reads share one wait, so a cold start holds the page 2s, not 4s.
 	// Silence needs the claims too, so GitHub is read whenever the relay is.
 	const [gh, rel] = await Promise.all([

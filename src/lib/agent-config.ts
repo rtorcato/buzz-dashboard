@@ -169,10 +169,12 @@ export function artifactProblem(
 	if (!body || typeof body !== 'object' || Array.isArray(body))
 		return 'Artifact content is not an object'
 	const value = body as Record<string, unknown>
-	if (value.version !== 1) return 'Unknown artifact version'
+	if (value['version'] !== 1) return 'Unknown artifact version'
 	if (expected.type === INSTRUCTIONS_TYPE)
-		return typeof value.text === 'string' ? null : 'Instructions text missing'
-	return value.settings && typeof value.settings === 'object' && !Array.isArray(value.settings)
+		return typeof value['text'] === 'string' ? null : 'Instructions text missing'
+	return value['settings'] &&
+		typeof value['settings'] === 'object' &&
+		!Array.isArray(value['settings'])
 		? null
 		: 'Settings missing'
 }
@@ -195,10 +197,10 @@ export function readSettings(e: ConfigEvent): AgentSettingsValues {
 	}
 	return {
 		agentType: str(body.agentType),
-		model: str(body.settings.model),
-		provider: str(body.settings.provider),
-		effort: str(body.settings.effort),
-		scope: str(body.settings.scope),
+		model: str(body.settings['model']),
+		provider: str(body.settings['provider']),
+		effort: str(body.settings['effort']),
+		scope: str(body.settings['scope']),
 	}
 }
 

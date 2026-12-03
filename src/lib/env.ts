@@ -93,7 +93,7 @@ function tagOwner(authTag?: string): string | undefined {
 export function buzzWebUrl(
 	source: Record<string, string | undefined> = process.env
 ): string | null {
-	const raw = source.BUZZ_WEB_URL?.trim()
+	const raw = source['BUZZ_WEB_URL']?.trim()
 	if (!raw) return null
 	try {
 		const url = new URL(raw)

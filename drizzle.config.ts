@@ -4,5 +4,5 @@ import { pgConfig } from '@rtorcato/db-drizzle/config'
 // database; migrate and studio need DATABASE_URL.
 export default pgConfig({
 	schema: './src/lib/history-schema.ts',
-	url: process.env.DATABASE_URL ?? '',
+	url: process.env['DATABASE_URL'] ?? '',
 })

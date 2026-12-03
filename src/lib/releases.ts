@@ -545,7 +545,7 @@ function refresh(token: string): Promise<Fetched> {
 }
 
 export async function readReleases(): Promise<ReleasesResult> {
-	const token = process.env.GITHUB_TOKEN
+	const token = process.env['GITHUB_TOKEN']
 	if (!token) return { releases: null, error: 'GITHUB_TOKEN is not set' }
 	const age = last ? Date.now() - Date.parse(last.fetchedAt) : Infinity
 	if (last && age < STALE_MS) {

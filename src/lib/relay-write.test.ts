@@ -111,7 +111,7 @@ describe('forwardRelayWrite', () => {
 		const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit]
 		expect(url).toBe(URL_)
 		expect(init.body).toBe(w.body)
-		expect((init.headers as Record<string, string>).authorization).toBe(w.authorization)
+		expect((init.headers as Record<string, string>)['authorization']).toBe(w.authorization)
 		expect(init.redirect).toBe('error')
 	})
 	it("reports the relay's refusal", async () => {

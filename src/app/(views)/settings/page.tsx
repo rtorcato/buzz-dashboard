@@ -49,7 +49,8 @@ function SettingsTabs({ tab }: { tab: Tab }) {
 
 export default async function SettingsPage({ searchParams }: PageProps<'/settings'>) {
 	const params = await searchParams
-	const tab: Tab = params.tab === 'sources' || params.tab === 'alerts' ? params.tab : 'general'
+	const tab: Tab =
+		params['tab'] === 'sources' || params['tab'] === 'alerts' ? params['tab'] : 'general'
 	const [{ hive }, { feed }] = await Promise.all([
 		tab === 'alerts' ? { hive: null } : loadHive(),
 		tab === 'general' ? loadStatusFeed() : { feed: null },
@@ -61,7 +62,7 @@ export default async function SettingsPage({ searchParams }: PageProps<'/setting
 			<h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
 			<SettingsTabs tab={tab} />
 			{tab === 'sources' ? (
-				<SourcesTab agents={agents} showAll={params.agents === 'all'} />
+				<SourcesTab agents={agents} showAll={params['agents'] === 'all'} />
 			) : tab === 'alerts' ? (
 				<AlertsTab />
 			) : (

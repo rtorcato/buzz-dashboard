@@ -72,7 +72,7 @@ const str = (v: unknown) => (typeof v === 'string' ? v : null)
 export function toPrs(events: FlowEvent[]): FlowPr[] {
 	const byKey = new Map<string, FlowEvent[]>()
 	for (const e of events) {
-		const number = e.data?.number
+		const number = e.data?.['number']
 		if (!e.repo || typeof number !== 'number') continue
 		const key = `${e.repo}#${number}`
 		byKey.set(key, [...(byKey.get(key) ?? []), e])
@@ -81,10 +81,10 @@ export function toPrs(events: FlowEvent[]): FlowPr[] {
 	for (const [key, rows] of byKey) {
 		const open = rows.find((r) => r.kind === 'pr_opened')
 		if (!open?.repo) continue
-		const author = str(open.data?.author)
+		const author = str(open.data?.['author'])
 		const reviews = rows
-			.filter((r) => r.kind === 'pr_reviewed' && str(r.data?.reviewer) !== author)
-			.map((r) => ({ at: secs(r.at), state: str(r.data?.state) }))
+			.filter((r) => r.kind === 'pr_reviewed' && str(r.data?.['reviewer']) !== author)
+			.map((r) => ({ at: secs(r.at), state: str(r.data?.['state']) }))
 			.sort((a, b) => a.at - b.at)
 		const at = (kind: string) => {
 			const r = rows.find((x) => x.kind === kind)
@@ -94,12 +94,12 @@ export function toPrs(events: FlowEvent[]): FlowPr[] {
 		prs.push({
 			key,
 			repo: open.repo,
-			number: open.data?.number as number,
+			number: open.data?.['number'] as number,
 			title: open.title ?? '',
 			url: open.url,
 			agent: open.actor ?? author ?? 'Someone',
-			labels: Array.isArray(open.data?.labels)
-				? open.data.labels.filter((l): l is string => typeof l === 'string')
+			labels: Array.isArray(open.data?.['labels'])
+				? open.data['labels'].filter((l): l is string => typeof l === 'string')
 				: [],
 			opened,
 			firstReview: reviews[0]?.at ?? null,

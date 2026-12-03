@@ -3,7 +3,7 @@
 // migrations and starts the ingester (#39); without it the dashboard stays
 // live-only and nothing here loads.
 export async function register() {
-	if (process.env.NEXT_RUNTIME !== 'nodejs') return
+	if (process.env['NEXT_RUNTIME'] !== 'nodejs') return
 	const { newSetupToken, setupOpen, SETUP_TTL_S } = await import('./lib/setup')
 	const { applySavedConfig } = await import('./lib/config-store')
 	const saved = (await import('./lib/config-store')).readSavedConfig()
@@ -22,7 +22,7 @@ export async function register() {
 			console.error(`Hive store: ${err instanceof Error ? err.message : String(err)}`)
 		}
 	}
-	if (!process.env.DATABASE_URL) return
+	if (!process.env['DATABASE_URL']) return
 	const { startHistory } = await import('./lib/ingest')
 	await startHistory()
 }

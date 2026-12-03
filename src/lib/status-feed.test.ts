@@ -110,7 +110,7 @@ describe('parseStatusFeed', () => {
 				},
 			},
 		})
-		expect(feed?.runtime.g).toEqual({
+		expect(feed?.runtime['g']).toEqual({
 			state: 'unknown',
 			since: T('2026-11-13T19:02:12Z'),
 			lastTurn: T('2026-11-13T19:02:12Z'),
