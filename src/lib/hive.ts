@@ -67,7 +67,7 @@ let aliasCache: {
 	map: Record<string, string>
 } | null = null
 
-export function aliases(raw = process.env.AGENT_ALIASES): Record<string, string> {
+export function aliases(raw = process.env['AGENT_ALIASES']): Record<string, string> {
 	if (aliasCache && aliasCache.raw === raw) return aliasCache.map
 	let map: Record<string, string> = {}
 	if (raw) {
@@ -85,7 +85,7 @@ export function aliases(raw = process.env.AGENT_ALIASES): Record<string, string>
 const isAlias = (raw: string) => Object.hasOwn(aliases(), raw)
 
 /** The current name for a possibly former one: "Fizz" → "Prime". */
-export const agentName = (raw: string) => (isAlias(raw) ? aliases()[raw] : raw)
+export const agentName = (raw: string) => (isAlias(raw) ? (aliases()[raw] ?? raw) : raw)
 
 const DAY_COUNT = 7
 
@@ -155,13 +155,13 @@ function parseProfile(event: NostrEvent, owner: string): Profile {
 	try {
 		meta = JSON.parse(event.content)
 	} catch {}
-	const raw = String(meta.display_name || meta.name || '').trim() || event.pubkey.slice(0, 8)
+	const raw = String(meta['display_name'] || meta['name'] || '').trim() || event.pubkey.slice(0, 8)
 	return {
 		pubkey: event.pubkey,
 		name: agentName(raw),
 		formerName: isAlias(raw) ? raw : null,
-		role: String(meta.about ?? '').trim(),
-		picture: safePicture(meta.picture),
+		role: String(meta['about'] ?? '').trim(),
+		picture: safePicture(meta['picture']),
 		// Agents carry the owner's NIP-OA attestation; humans don't. A bare or
 		// forged tag would let any member pass as an agent.
 		isAgent: isAttested(event, owner),
@@ -171,13 +171,19 @@ function parseProfile(event: NostrEvent, owner: string): Profile {
 
 /** Local midnight for each of the last `count` days, oldest first, in unix seconds. */
 export function dayStarts(now: Date, count = DAY_COUNT): number[] {
-	return Array.from({ length: count }, (_, i) => {
-		const d = new Date(now)
-		d.setHours(0, 0, 0, 0)
-		d.setDate(d.getDate() - (count - 1 - i))
-		return d.getTime() / 1000
-	})
+	return Array.from({ length: count }, (_, i) => dayStart(now, count - 1 - i))
 }
+
+/** Local midnight `daysBack` days before `now`, in unix seconds. */
+export function dayStart(now: Date, daysBack: number): number {
+	const d = new Date(now)
+	d.setHours(0, 0, 0, 0)
+	d.setDate(d.getDate() - daysBack)
+	return d.getTime() / 1000
+}
+
+/** Local midnight at the start of the `count`-day window, the first of dayStarts. */
+export const windowStart = (now: Date, count = DAY_COUNT): number => dayStart(now, count - 1)
 
 /** How many events fall in each day bucket from dayStarts; the last runs on. */
 export const perDay = (events: { created_at: number }[], days: number[]) =>
@@ -189,7 +195,8 @@ export const perDay = (events: { created_at: number }[], days: number[]) =>
 // "Today" is the server's local day, so set TZ on the container.
 export function buildHive(events: NostrEvent[], now: Date, owner: string): Hive {
 	const days = dayStarts(now)
-	const today = days[DAY_COUNT - 1]
+	const today = dayStart(now, 0)
+	const first = windowStart(now)
 
 	const profiles = new Map<string, Profile>()
 	const channels = new Map<string, string>()
@@ -209,7 +216,7 @@ export function buildHive(events: NostrEvent[], now: Date, owner: string): Hive 
 			if (!archiveList || archiveList.created_at < event.created_at) {
 				archiveList = event
 			}
-		} else if (event.kind === 9 && event.created_at >= days[0]) {
+		} else if (event.kind === 9 && event.created_at >= first) {
 			messages.push(event)
 		}
 	}
@@ -238,7 +245,7 @@ export function buildHive(events: NostrEvent[], now: Date, owner: string): Hive 
 		if (p.isAgent && !archived.has(p.pubkey)) groups.set(p.name, [...(groups.get(p.name) ?? []), p])
 	}
 
-	const agents = [...groups].map(([name, group]): Agent => {
+	const agents = [...groups].flatMap(([name, group]): Agent[] => {
 		const lastAt = (p: Profile) => byPubkey.get(p.pubkey)?.[0]?.created_at ?? 0
 		// Show the current identity: not a renamed one, then the most recently
 		// active, then the most recently updated profile.
@@ -248,6 +255,8 @@ export function buildHive(events: NostrEvent[], now: Date, owner: string): Hive 
 				lastAt(b) - lastAt(a) ||
 				b.createdAt - a.createdAt
 		)
+		// A group is made from at least one profile, so there is a main one.
+		if (!main) return []
 		const own = group
 			.flatMap((p) => byPubkey.get(p.pubkey) ?? [])
 			.sort((a, b) => b.created_at - a.created_at)
@@ -259,34 +268,39 @@ export function buildHive(events: NostrEvent[], now: Date, owner: string): Hive 
 		}
 		const daily = perDay(own, days)
 
-		return {
-			name,
-			role: main.role,
-			picture: main.picture,
-			// The current identity first.
-			pubkeys: [main, ...group.filter((p) => p !== main)].map((p) => p.pubkey),
-			lastSeenAt: own[0]?.created_at ?? null,
-			workingOn: own[0] ? firstLine(own[0].content) : null,
-			homeChannel: [...perChannel].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null,
-			messagesToday: daily[DAY_COUNT - 1],
-			daily,
-			messages: own.map((m) => ({
-				id: m.id,
-				at: m.created_at,
-				channel: channelOf(m),
-				text: firstLine(m.content),
-			})),
-			// A rename keeps the pubkey, so the old name is often only in the aliases.
-			formerNames: Object.entries(aliases())
-				.filter(([, to]) => to === name)
-				.map(([from]) => from),
-		}
+		return [
+			{
+				name,
+				role: main.role,
+				picture: main.picture,
+				// The current identity first.
+				pubkeys: [main, ...group.filter((p) => p !== main)].map((p) => p.pubkey),
+				lastSeenAt: own[0]?.created_at ?? null,
+				workingOn: own[0] ? firstLine(own[0].content) : null,
+				homeChannel: [...perChannel].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null,
+				messagesToday: daily.at(-1) ?? 0,
+				daily,
+				messages: own.map((m) => ({
+					id: m.id,
+					at: m.created_at,
+					channel: channelOf(m),
+					text: firstLine(m.content),
+				})),
+				// A rename keeps the pubkey, so the old name is often only in the aliases.
+				formerNames: Object.entries(aliases())
+					.filter(([, to]) => to === name)
+					.map(([from]) => from),
+			},
+		]
 	})
 	agents.sort((a, b) => (b.lastSeenAt ?? 0) - (a.lastSeenAt ?? 0))
 
 	const todays = messages.filter((m) => m.created_at >= today)
 	const hourly = Array<number>(24).fill(0)
-	for (const m of todays) hourly[new Date(m.created_at * 1000).getHours()]++
+	for (const m of todays) {
+		const hour = new Date(m.created_at * 1000).getHours()
+		hourly[hour] = (hourly[hour] ?? 0) + 1
+	}
 
 	const feed = todays.map((m): FeedItem => {
 		const p = profiles.get(m.pubkey)

@@ -91,7 +91,7 @@ const duration = (s: number | null) =>
 	s === null ? null : s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${Math.round(s % 60)}s`
 
 export default async function JobsPage({ searchParams }: PageProps<'/jobs'>) {
-	const filter = parseFilter((await searchParams).show)
+	const filter = parseFilter((await searchParams)['show'])
 	const [{ feed, stale }, status] = await Promise.all([loadJobs(), loadStatusFeed()])
 	const usage = status.feed?.usage ?? null
 	const now = Math.floor(Date.now() / 1000)

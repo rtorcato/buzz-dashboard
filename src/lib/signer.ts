@@ -40,7 +40,9 @@ export type SignerRecord = z.infer<typeof SignerRecordSchema>
 export function parseBunker(input: string): BunkerPointer | null {
 	const match = input.trim().match(BUNKER_REGEX)
 	if (!match) return null
-	const qs = new URLSearchParams(match[2])
+	const [, pubkey, query] = match
+	if (!pubkey) return null
+	const qs = new URLSearchParams(query)
 	const relays = [...new Set(qs.getAll('relay'))]
 	const ok = relays.every((r) => {
 		try {
@@ -50,7 +52,7 @@ export function parseBunker(input: string): BunkerPointer | null {
 		}
 	})
 	if (!relays.length || !ok) return null
-	return { pubkey: match[1], relays, secret: qs.get('secret') }
+	return { pubkey, relays, secret: qs.get('secret') }
 }
 
 export class SignerError extends Error {}
@@ -122,8 +124,8 @@ export function isTurnFor(e: NostrEvent, owner: string): boolean {
 	if (e.kind !== TURN_KIND) return false
 	const p = e.tags.filter((t) => t[0] === 'p')
 	const agent = e.tags.filter((t) => t[0] === 'agent')
-	if (p.length !== 1 || p[0][1] !== owner) return false
-	if (agent.length !== 1 || agent[0][1] !== e.pubkey) return false
+	if (p.length !== 1 || p[0]?.[1] !== owner) return false
+	if (agent.length !== 1 || agent[0]?.[1] !== e.pubkey) return false
 	// Only the NIP-01 fields: verifyEvent trusts a cached "verified" mark.
 	const { id, pubkey, created_at, kind, tags, content, sig } = e
 	return verifyEvent({ id, pubkey, created_at, kind, tags, content, sig })

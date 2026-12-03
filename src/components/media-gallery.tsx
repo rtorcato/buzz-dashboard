@@ -269,18 +269,21 @@ type Scroll = {
 
 const kbd = 'rounded border border-b-2 px-1 font-mono text-[11px] text-foreground'
 
-function Viewer({
-	list,
-	index,
-	onIndex,
-	onClose,
-}: {
+type ViewerProps = {
 	list: Tile[]
 	index: number
 	onIndex: (i: number) => void
 	onClose: () => void
-}) {
-	const tile = list[index]
+}
+
+function Viewer(props: ViewerProps) {
+	const tile = props.list[props.index]
+	// The hooks below need a tile, so a bad index renders nothing instead.
+	if (!tile) return null
+	return <ViewerDialog {...props} tile={tile} />
+}
+
+function ViewerDialog({ tile, list, index, onIndex, onClose }: ViewerProps & { tile: Tile }) {
 	const [natural, setNatural] = useState<Natural>()
 	const [view, setView] = useState<{ mode: FitMode | null; scale: number }>({
 		mode: 'fit',
@@ -499,11 +502,12 @@ function Viewer({
 				<div
 					className="relative min-h-0 flex-1 bg-muted/60"
 					onTouchStart={(e) => {
-						touchX.current = overflow ? null : e.touches[0].clientX
+						touchX.current = overflow ? null : (e.touches[0]?.clientX ?? null)
 					}}
 					onTouchEnd={(e) => {
-						if (touchX.current === null) return
-						const dx = e.changedTouches[0].clientX - touchX.current
+						const end = e.changedTouches[0]
+						if (touchX.current === null || !end) return
+						const dx = end.clientX - touchX.current
 						touchX.current = null
 						if (Math.abs(dx) > 50) step(dx < 0 ? 1 : -1)
 					}}

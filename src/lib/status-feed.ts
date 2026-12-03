@@ -75,31 +75,33 @@ const isObject = (v: unknown): v is Record<string, unknown> =>
 
 /** The feed, or null for an unknown version or a malformed file. */
 export function parseStatusFeed(json: unknown): StatusFeed | null {
-	if (!isObject(json) || json.version !== 1) return null
-	const publishedAt = secs(json.published_at)
+	if (!isObject(json) || json['version'] !== 1) return null
+	const publishedAt = secs(json['published_at'])
 	if (Number.isNaN(publishedAt)) return null
 	const runtime: Record<string, Runtime> = {}
-	for (const [pubkey, r] of Object.entries(isObject(json.runtime) ? json.runtime : {})) {
-		if (!isObject(r) || !['running', 'stopped', 'unknown'].includes(r.state as string)) {
+	for (const [pubkey, r] of Object.entries(isObject(json['runtime']) ? json['runtime'] : {})) {
+		if (!isObject(r) || !['running', 'stopped', 'unknown'].includes(r['state'] as string)) {
 			continue
 		}
-		const since = secs(r.since)
+		const since = secs(r['since'])
 		if (Number.isNaN(since)) continue
-		runtime[pubkey] = {
-			state: r.state as Runtime['state'],
+		const entry: Runtime = {
+			state: r['state'] as Runtime['state'],
 			since,
-			lastTurn: orNull(secs(r.last_turn)),
-			model: typeof r.model === 'string' ? r.model : null,
+			lastTurn: orNull(secs(r['last_turn'])),
+			model: typeof r['model'] === 'string' ? r['model'] : null,
 		}
-		const config = parseAgentConfig(r.config)
-		if (config) runtime[pubkey].config = config
+		const config = parseAgentConfig(r['config'])
+		if (config) entry.config = config
+		runtime[pubkey] = entry
 	}
 	const feed: StatusFeed = {
 		publishedAt,
 		runtime,
-		usage: parseUsage(json.usage),
+		usage: parseUsage(json['usage']),
 	}
-	if (typeof json.host === 'string' && json.host) feed.host = json.host
+	const host = json['host']
+	if (typeof host === 'string' && host) feed.host = host
 	return feed
 }
 
@@ -108,25 +110,25 @@ const str = (v: unknown) => (typeof v === 'string' && v ? v : null)
 function parseAgentConfig(c: unknown): AgentConfig | null {
 	if (!isObject(c)) return null
 	return {
-		runtime: str(c.runtime),
-		model: str(c.model),
-		respondTo: str(c.respond_to),
-		promptHash: str(c.prompt_hash),
+		runtime: str(c['runtime']),
+		model: str(c['model']),
+		respondTo: str(c['respond_to']),
+		promptHash: str(c['prompt_hash']),
 	}
 }
 
 function parseUsage(u: unknown): Usage | null {
-	if (!isObject(u) || typeof u.five_h !== 'number' || typeof u.seven_d !== 'number') {
+	if (!isObject(u) || typeof u['five_h'] !== 'number' || typeof u['seven_d'] !== 'number') {
 		return null
 	}
 	return {
-		fiveH: u.five_h,
-		sevenD: u.seven_d,
-		paused: u.paused === true,
-		fiveHResetsAt: orNull(secs(u.five_h_resets_at)),
-		sevenDResetsAt: orNull(secs(u.seven_d_resets_at)),
-		fiveHPauseAt: pct(u.five_h_pause_at),
-		sevenDPauseAt: pct(u.seven_d_pause_at),
+		fiveH: u['five_h'],
+		sevenD: u['seven_d'],
+		paused: u['paused'] === true,
+		fiveHResetsAt: orNull(secs(u['five_h_resets_at'])),
+		sevenDResetsAt: orNull(secs(u['seven_d_resets_at'])),
+		fiveHPauseAt: pct(u['five_h_pause_at']),
+		sevenDPauseAt: pct(u['seven_d_pause_at']),
 	}
 }
 

@@ -51,11 +51,11 @@ export function verifySignedEdit(
 		now: number
 	}
 ): { event: NostrEvent } | { error: string } {
-	const m = /^Nostr ([A-Za-z0-9+/=_-]+)$/.exec(header?.trim() ?? '')
-	if (!m) return { error: 'missing signature' }
+	const encoded = /^Nostr ([A-Za-z0-9+/=_-]+)$/.exec(header?.trim() ?? '')?.[1]
+	if (encoded === undefined) return { error: 'missing signature' }
 	let raw: unknown
 	try {
-		raw = JSON.parse(Buffer.from(m[1], 'base64').toString('utf8'))
+		raw = JSON.parse(Buffer.from(encoded, 'base64').toString('utf8'))
 	} catch {
 		return { error: 'malformed event' }
 	}
@@ -231,7 +231,7 @@ export function seedPlan({
 	const ownerSet = new Set(owners.map((o) => o.toLowerCase()))
 	const wanted = [...new Set(repos.map((r) => r.trim().toLowerCase()))]
 		.filter((r) => /^[a-z0-9._-]+\/[a-z0-9._-]+$/.test(r))
-		.filter((r) => ownerSet.has(r.split('/')[0]))
+		.filter((r) => ownerSet.has(r.split('/')[0] ?? ''))
 		.sort()
 	// The first channel with each name, by id, so a re-run picks the same one.
 	const byName = new Map<string, string>()
@@ -242,7 +242,8 @@ export function seedPlan({
 	const usedSlugs = new Set<string>()
 	const usedChannels = new Set<string>()
 	return wanted.map((repo) => {
-		const [owner, name] = repo.split('/')
+		// The filter above keeps only owner/name pairs.
+		const [owner = '', name = ''] = repo.split('/')
 		let slug = slugFor(name)
 		if (usedSlugs.has(slug)) slug = slugFor(`${name}-${owner}`)
 		for (let i = 2; usedSlugs.has(slug); i++) slug = slugFor(`${name}-${i}`)
@@ -268,7 +269,10 @@ export function membersFrom(events: NostrEvent[]): Record<string, string[]> {
 	return Object.fromEntries(
 		[...newest].map(([id, e]) => [
 			id,
-			e.tags.filter((t) => t[0] === 'p' && /^[0-9a-f]{64}$/.test(t[1] ?? '')).map((t) => t[1]),
+			e.tags.flatMap((t) => {
+				const key = t[1]
+				return t[0] === 'p' && key && /^[0-9a-f]{64}$/.test(key) ? [key] : []
+			}),
 		])
 	)
 }

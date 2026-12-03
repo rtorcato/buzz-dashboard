@@ -63,7 +63,7 @@ const typeLabel = (c: Commit) => `${c.type ?? 'other'}${c.breaking ? '!' : ''}`
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 
 export default async function ReleasesPage({ searchParams }: PageProps<'/releases'>) {
-	if (!process.env.GITHUB_TOKEN) return <NotConnected />
+	if (!process.env['GITHUB_TOKEN']) return <NotConnected />
 	const { scope } = await loadRequestScope(await searchParams)
 	const [result, github] = await Promise.all([
 		loadReleases(),

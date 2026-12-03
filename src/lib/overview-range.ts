@@ -35,9 +35,19 @@ export const dayName = (d: number) => DAYS[d]
 export const hourLabel = (h: number, clock24: boolean) =>
 	clock24 ? `${String(h).padStart(2, '0')}:00` : `${h % 12 || 12} ${h < 12 ? 'AM' : 'PM'}`
 
+/** The start of the first bucket; every range has at least one. */
+export function firstStart(starts: number[]): number {
+	const [first] = starts
+	if (first === undefined) throw new Error('No buckets')
+	return first
+}
+
 /** The index of the bucket holding `at`, or -1 before the first. */
 export function bucketOf(starts: number[], at: number): number {
-	for (let i = starts.length - 1; i >= 0; i--) if (at >= starts[i]) return i
+	for (let i = starts.length - 1; i >= 0; i--) {
+		const start = starts[i]
+		if (start !== undefined && at >= start) return i
+	}
 	return -1
 }
 
@@ -46,7 +56,7 @@ export function countInto(starts: number[], times: number[]): number[] {
 	const out = starts.map(() => 0)
 	for (const t of times) {
 		const i = bucketOf(starts, t)
-		if (i >= 0) out[i]++
+		if (i >= 0) out[i] = (out[i] ?? 0) + 1
 	}
 	return out
 }

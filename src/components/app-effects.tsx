@@ -14,8 +14,8 @@ export function AppEffects({ needsYou }: { needsYou: number }) {
 	const previous = useRef(needsYou)
 
 	useEffect(() => {
-		document.documentElement.dataset.density = density
-		document.documentElement.dataset.motion = motion
+		document.documentElement.dataset['density'] = density
+		document.documentElement.dataset['motion'] = motion
 	}, [density, motion])
 
 	// Next rewrites the title on navigation, so re-apply the count when it does.

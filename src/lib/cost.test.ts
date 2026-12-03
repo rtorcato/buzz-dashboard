@@ -10,6 +10,7 @@ import {
 	total,
 } from './cost'
 import type { CostRow } from './history'
+import { defined } from './test-helpers'
 
 const DAY = 86_400
 // 14 local midnights, oldest first, in unix seconds.
@@ -22,7 +23,7 @@ const row = (
 	value: number,
 	type = ''
 ): CostRow => ({
-	day: new Date(starts[dayIndex] * 1000),
+	day: new Date(defined(starts[dayIndex]) * 1000),
 	agent,
 	model,
 	metric,
@@ -85,9 +86,9 @@ describe('summarizeCost', () => {
 	})
 
 	it('keeps a cell per day, by tier', () => {
-		const fern = summarizeCost(rows, starts, 7, 'cost').agents[0]
+		const fern = defined(summarizeCost(rows, starts, 7, 'cost').agents[0])
 		expect(fern.days).toHaveLength(7)
-		expect(fern.days[6].cost).toEqual([10, 0, 0])
+		expect(defined(fern.days[6]).cost).toEqual([10, 0, 0])
 		expect(cacheHit(fern.total)).toBe(0.75)
 	})
 

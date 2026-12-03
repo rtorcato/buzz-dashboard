@@ -39,7 +39,7 @@ import {
 } from '@/lib/cost'
 import { costConnected, signerRecord } from '@/lib/cost-source'
 import { costByChannel, costByDay, costUntagged, historyEnabled } from '@/lib/history'
-import { dayStarts, loadHive } from '@/lib/hive'
+import { dayStart, dayStarts, loadHive, windowStart } from '@/lib/hive'
 import { loadHiveWideChannels, loadRequestScope } from '@/lib/project-data'
 import { channelProjectLabel, NOT_ATTRIBUTED, type ScopeProject } from '@/lib/project-scope'
 import { one, ownKey } from '@/lib/query'
@@ -73,8 +73,8 @@ export default async function CostPage({ searchParams }: PageProps<'/cost'>) {
 	if (!historyEnabled()) notFound()
 	const params = await searchParams
 	const { scope, projects } = await loadRequestScope(params)
-	const range: CostRange = ownKey(COST_RANGES, one(params.range), DEFAULT_COST_RANGE)
-	const unit: CostUnit = one(params.unit) === 'tokens' ? 'tokens' : 'cost'
+	const range: CostRange = ownKey(COST_RANGES, one(params['range']), DEFAULT_COST_RANGE)
+	const unit: CostUnit = one(params['unit']) === 'tokens' ? 'tokens' : 'cost'
 	const days = COST_RANGES[range]
 
 	const header = (
@@ -111,7 +111,11 @@ export default async function CostPage({ searchParams }: PageProps<'/cost'>) {
 	let rows: Awaited<ReturnType<typeof costByDay>>
 	try {
 		// A project reads only spend tagged with its channels (#167).
-		rows = await costByDay(new Date(starts[0] * 1000), timeZone, scope?.channels)
+		rows = await costByDay(
+			new Date(windowStart(now, Math.max(days, 14)) * 1000),
+			timeZone,
+			scope?.channels
+		)
 	} catch (err) {
 		console.error('Cost:', err)
 		return (
@@ -124,11 +128,11 @@ export default async function CostPage({ searchParams }: PageProps<'/cost'>) {
 	const s = summarizeCost(rows, starts, days, unit)
 	const names = tierNames(s.tiers)
 	const period = days === 7 ? 'last 7 days' : `last ${days} days`
-	const showAll = one(params.agents) === 'all'
+	const showAll = one(params['agents']) === 'all'
 	// Only the owner signer's per-turn reports (#43) carry a channel.
 	const tagged = Boolean(await signerRecord())
 	const week = new Date(now.getTime() - 7 * 86_400_000)
-	const rangeFrom = new Date(starts[starts.length - days] * 1000)
+	const rangeFrom = new Date(dayStart(now, days - 1) * 1000)
 	const [perChannel, untagged] = tagged
 		? await Promise.all([
 				Promise.all([
@@ -430,9 +434,11 @@ function MiniCharts({
 						))}
 						<div className="relative flex h-full items-end gap-0.5">
 							{a.days.map((c, i) => {
+								const day = days[i]
+								if (day === undefined) return null
 								const t = total(c, unit)
 								const tip = [
-									`${a.agent} · ${dayLabel(days[i])}`,
+									`${a.agent} · ${dayLabel(day)}`,
 									...STACK.filter((k) => c[unit][k] > 0).map(
 										(k) => `${names[k]}: ${formatUnit(c[unit][k], unit)}`
 									),
@@ -440,7 +446,7 @@ function MiniCharts({
 								].join('\n')
 								return (
 									<div
-										key={days[i]}
+										key={day}
 										title={tip}
 										className={cn(
 											'flex h-full flex-1 flex-col-reverse gap-0.5',

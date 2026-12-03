@@ -392,7 +392,7 @@ function Steps({
 }) {
 	const [setting, setSetting] = useState<Setting>('Model')
 	const values: readonly string[] = SETTINGS[setting].values
-	const [value, setValue] = useState<string>(values[0])
+	const [value, setValue] = useState<string>(SETTINGS[setting].values[0])
 	const { copy, copied } = useCopy(1500)
 	const steps = desktopSteps(name, setting, value, stopped)
 	const settingItems = Object.keys(SETTINGS).map((k) => ({

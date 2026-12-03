@@ -23,7 +23,7 @@ export async function POST() {
 	saveConfig({ SETUP_DONE: '1' })
 	applySavedConfig()
 	// History needs DATABASE_URL, which may just have been saved.
-	if (process.env.DATABASE_URL) {
+	if (process.env['DATABASE_URL']) {
 		void import('@/lib/ingest').then((m) => m.startHistory()).catch(() => {})
 	}
 	let host = ''

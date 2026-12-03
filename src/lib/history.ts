@@ -58,12 +58,12 @@ const schema = {
 type Db = DbHandle<typeof schema>['db']
 
 /** True when DATABASE_URL is set, so the history views and nav show. */
-export const historyEnabled = () => Boolean(process.env.DATABASE_URL)
+export const historyEnabled = () => Boolean(process.env['DATABASE_URL'])
 
 const DEFAULT_RETENTION_DAYS = 90
 
 /** HISTORY_RETENTION_DAYS, a whole number of days; 90 when unset or invalid. */
-export function retentionDays(raw = process.env.HISTORY_RETENTION_DAYS) {
+export function retentionDays(raw = process.env['HISTORY_RETENTION_DAYS']) {
 	const n = Number(raw)
 	return Number.isInteger(n) && n > 0 ? n : DEFAULT_RETENTION_DAYS
 }
@@ -72,7 +72,7 @@ let handle: DbHandle<typeof schema> | undefined
 
 /** The shared pool. Throws when DATABASE_URL is unset; check historyEnabled(). */
 export function historyDb(): Db {
-	const url = process.env.DATABASE_URL
+	const url = process.env['DATABASE_URL']
 	if (!url) throw new Error('DATABASE_URL is not set')
 	// A timeout so an unreachable host can't hang the server start.
 	handle ??= createDb({ connectionString: url, max: 5, connectionTimeoutMillis: 10_000 }, schema)
@@ -126,7 +126,8 @@ export async function ensureCommunities(): Promise<string> {
 	const db = historyDb()
 	const saved = readSavedConfig()
 	const list = readCommunities(process.env, saved)
-	if (list.length) {
+	const [first] = list
+	if (first) {
 		for (const c of list) {
 			const relayUrl = normalizeRelay(c.relayUrl)
 			await db
@@ -137,7 +138,7 @@ export async function ensureCommunities(): Promise<string> {
 					set: { label: c.label, relayUrl, retiredAt: null },
 				})
 		}
-		return list[0].id
+		return first.id
 	}
 	const relayUrl = normalizeRelay(readServerEnv(process.env, saved).buzzRelayUrl)
 	if (!relayUrl) throw new Error('BUZZ_RELAY_URL is not a ws(s) URL')

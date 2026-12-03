@@ -1,6 +1,6 @@
 import 'server-only'
 
-import { avatarSrc, buildHive, dayStarts, type Hive } from './hive'
+import { avatarSrc, buildHive, dayStarts, type Hive, windowStart } from './hive'
 import type { HiveSink, HiveSource, SourceMode, SourceStatus } from './hive-source'
 import type { NostrEvent } from './relay'
 
@@ -74,7 +74,7 @@ export class HiveStore implements HiveSink {
 	// HiveSink
 
 	windowStart() {
-		return dayStarts(new Date(this.clock()))[0]
+		return windowStart(new Date(this.clock()))
 	}
 
 	newest(kind: number): number | undefined {
@@ -187,7 +187,8 @@ export class HiveStore implements HiveSink {
 			this.owner
 		)
 		for (const a of hive.agents) {
-			a.picture = avatarSrc(a.picture, a.pubkeys[0], this.relayUrl)
+			const [pubkey] = a.pubkeys
+			if (pubkey !== undefined) a.picture = avatarSrc(a.picture, pubkey, this.relayUrl)
 		}
 		this.memo = { key, hive }
 		return hive
@@ -195,7 +196,7 @@ export class HiveStore implements HiveSink {
 
 	/** Drops messages older than the 7-day window. */
 	prune(now = new Date(this.clock())) {
-		const start = dayStarts(now)[0]
+		const start = windowStart(now)
 		this.lastPruneDay = start
 		let removed = false
 		for (const [id, e] of this.messages) {

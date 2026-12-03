@@ -87,7 +87,7 @@ function communityEnv(c: Community, source: Record<string, string | undefined>):
 		throw new Error(`Community "${c.id}": bad authTag`)
 	}
 	return {
-		githubToken: source.GITHUB_TOKEN || undefined,
+		githubToken: source['GITHUB_TOKEN'] || undefined,
 		buzzRelayUrl: c.relayUrl,
 		buzzPrivateKey: c.privateKey,
 		buzzAuthTag: c.authTag,
@@ -126,7 +126,7 @@ function tagOwner(authTag?: string): string | undefined {
 export function buzzWebUrl(
 	source: Record<string, string | undefined> = process.env
 ): string | null {
-	const raw = source.BUZZ_WEB_URL?.trim()
+	const raw = source['BUZZ_WEB_URL']?.trim()
 	if (!raw) return null
 	try {
 		const url = new URL(raw)

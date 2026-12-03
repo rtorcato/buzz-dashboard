@@ -47,7 +47,7 @@ export function sumInto(starts: number[], points: { at: number; value: number }[
 	const out = starts.map(() => 0)
 	for (const p of points) {
 		const i = bucketOf(starts, p.at)
-		if (i >= 0) out[i] += p.value
+		if (i >= 0) out[i] = (out[i] ?? 0) + p.value
 	}
 	return out
 }
@@ -69,8 +69,8 @@ export function turnSeries(
 		// A slot counts in the bucket its middle falls in.
 		const i = bucketOf(starts, b.slot + SLOT_S / 2)
 		if (i < 0) continue
-		turns[i] += b.count
-		if (b.kind === 'error' || b.reason === 'error') errors[i] += b.count
+		turns[i] = (turns[i] ?? 0) + b.count
+		if (b.kind === 'error' || b.reason === 'error') errors[i] = (errors[i] ?? 0) + b.count
 	}
 	return { turns, errors }
 }
@@ -128,7 +128,8 @@ export function weekHourGrid(times: number[], weeks = 1, timeZone = systemTimeZo
 	const grid = Array.from({ length: 7 }, () => Array<number>(24).fill(0))
 	for (const t of times) {
 		const p = zoneParts(t, timeZone)
-		grid[p.weekday][p.hour]++
+		const row = grid[p.weekday]
+		if (row) row[p.hour] = (row[p.hour] ?? 0) + 1
 	}
 	if (weeks <= 1) return grid
 	return grid.map((row) => row.map((n) => Math.round((n / weeks) * 10) / 10))
@@ -137,9 +138,8 @@ export function weekHourGrid(times: number[], weeks = 1, timeZone = systemTimeZo
 /** The busiest weekday and hour, or null with no messages. */
 export function peakCell(grid: number[][]): { day: number; hour: number; count: number } | null {
 	let best: { day: number; hour: number; count: number } | null = null
-	for (let day = 0; day < grid.length; day++) {
-		for (let hour = 0; hour < grid[day].length; hour++) {
-			const count = grid[day][hour]
+	for (const [day, row] of grid.entries()) {
+		for (const [hour, count] of row.entries()) {
 			if (count > 0 && (!best || count > best.count)) best = { day, hour, count }
 		}
 	}

@@ -152,8 +152,12 @@ export function byDay(a: Agent, now: number): DayGroup[] {
 							day: 'numeric',
 							month: 'short',
 						})
-		if (groups.at(-1)?.label !== label) groups.push({ label, items: [] })
-		groups[groups.length - 1].items.push({
+		let group = groups.at(-1)
+		if (group?.label !== label) {
+			group = { label, items: [] }
+			groups.push(group)
+		}
+		group.items.push({
 			id: m.id,
 			time: new Date(m.at * 1000).toLocaleTimeString('en-US', {
 				hour: 'numeric',

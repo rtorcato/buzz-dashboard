@@ -54,7 +54,8 @@ export function parseProjectParam(raw: string | string[] | null | undefined): st
 /** The slug in a "/projects/<slug>" path, or null on any other path. */
 export function slugOfPath(pathname: string): string | null {
 	const m = /^\/projects\/([^/]+)\/?$/.exec(pathname)
-	return m && SLUG.test(m[1]) ? m[1] : null
+	const slug = m?.[1]
+	return slug !== undefined && SLUG.test(slug) ? slug : null
 }
 
 /**

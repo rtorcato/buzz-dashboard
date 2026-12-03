@@ -101,7 +101,7 @@ export function Greeting() {
 
 const FILTERS = ['all', 'active', 'quiet', 'stopped'] as const
 type Filter = (typeof FILTERS)[number]
-const capitalize = (s: string) => s[0].toUpperCase() + s.slice(1)
+const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
 const DOT: Record<AgentStatus, string> = {
 	active: 'bg-success',

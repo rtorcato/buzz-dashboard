@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { CostRow } from './history'
+import { defined } from './test-helpers'
 
 vi.mock('server-only', () => ({}))
 
@@ -50,7 +51,7 @@ describe('buckets', () => {
 		expect(b.unit).toBe('hour')
 		expect(b.starts).toHaveLength(24)
 		expect(b.starts[23]).toBe(new Date(2026, 10, 19, 16).getTime() / 1000)
-		expect(b.starts[23] - b.starts[22]).toBe(3600)
+		expect(defined(b.starts[23]) - defined(b.starts[22])).toBe(3600)
 	})
 
 	it('makes one local day per day of the range', () => {
@@ -148,9 +149,9 @@ describe('heatmap', () => {
 	it('bins by weekday and hour, and averages over weeks', () => {
 		const tue14 = new Date(2026, 10, 17, 14, 5).getTime() / 1000
 		const grid = weekHourGrid([tue14, tue14 + 60, tue14 + 3600])
-		expect(grid[2][14]).toBe(2)
-		expect(grid[2][15]).toBe(1)
-		expect(weekHourGrid([tue14, tue14 + 60], 4)[2][14]).toBe(0.5)
+		expect(defined(grid[2])[14]).toBe(2)
+		expect(defined(grid[2])[15]).toBe(1)
+		expect(defined(weekHourGrid([tue14, tue14 + 60], 4)[2])[14]).toBe(0.5)
 		expect(peakCell(grid)).toEqual({ day: 2, hour: 14, count: 2 })
 		expect(peakCell(weekHourGrid([]))).toBeNull()
 	})

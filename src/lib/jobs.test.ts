@@ -9,6 +9,7 @@ import {
 	parseFilter,
 	sortJobs,
 } from './jobs-parse'
+import { defined } from './test-helpers'
 
 const raw = (over: Record<string, unknown> = {}) => ({
 	label: 'xyz.buzz.fizz.ai-ready',
@@ -37,7 +38,7 @@ const feed = (jobs: unknown[]) =>
 const job = (over: Record<string, unknown> = {}): Job => {
 	const f = feed([raw(over)])
 	if (!f) throw new Error('feed')
-	return f.jobs[0]
+	return defined(f.jobs[0], 'the job')
 }
 
 describe('jobsFromJson', () => {

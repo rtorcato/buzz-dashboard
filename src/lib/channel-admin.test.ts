@@ -10,6 +10,7 @@ import {
 	planEdit,
 	templatesFor,
 } from './channel-admin'
+import { defined } from './test-helpers'
 
 const hex = (c: string) => c.repeat(64)
 const A = hex('a')
@@ -71,7 +72,7 @@ describe('templates', () => {
 			],
 			content: '',
 		})
-		expect(templatesFor(ID, { type: 'archive', archived: true }, 1)[0].tags).toEqual([
+		expect(defined(templatesFor(ID, { type: 'archive', archived: true }, 1)[0]).tags).toEqual([
 			['h', ID],
 			['archived', 'true'],
 		])
@@ -94,7 +95,7 @@ describe('templates', () => {
 				],
 			],
 		])
-		expect(templatesFor(ID, { type: 'remove', pubkeys: [A] }, 1)[0].kind).toBe(9001)
+		expect(defined(templatesFor(ID, { type: 'remove', pubkeys: [A] }, 1)[0]).kind).toBe(9001)
 		expect(templatesFor(ID, { type: 'project', choice: { scope: null } }, 1)).toEqual([])
 	})
 	it("keeps every template inside the server's allowlist", () => {

@@ -116,7 +116,7 @@ export default async function PipelinePage({ searchParams }: PageProps<'/pipelin
 	const history = historyEnabled()
 	const { scope } = await loadRequestScope(params)
 	// Without a database there is no Flow tab (DESIGN.md:20), only Now.
-	if (!history || one(params.tab) !== 'flow') {
+	if (!history || one(params['tab']) !== 'flow') {
 		return (
 			<div className="space-y-6">
 				<h2 className="sr-only">Pipeline</h2>
@@ -138,10 +138,10 @@ async function Flow({
 	params: Record<string, string | string[] | undefined>
 	scope: Scope | null
 }) {
-	const range: FlowRange = ownKey(FLOW_RANGES, one(params.range), DEFAULT_FLOW_RANGE)
-	const sort: FlowSort = ownKey(FLOW_SORTS, one(params.sort), 'stalled')
-	const repo = one(params.repo)
-	const agent = one(params.agent)
+	const range: FlowRange = ownKey(FLOW_RANGES, one(params['range']), DEFAULT_FLOW_RANGE)
+	const sort: FlowSort = ownKey(FLOW_SORTS, one(params['sort']), 'stalled')
+	const repo = one(params['repo'])
+	const agent = one(params['agent'])
 	const days = FLOW_RANGES[range]
 	const nowMs = Date.now()
 	const now = Math.floor(nowMs / 1000)
@@ -176,9 +176,9 @@ async function Flow({
 	const prevByRepo = new Map(groupBy(s.prevMerged, (p) => p.repo, now).map((r) => [r.name, r]))
 	const byAgent = groupBy(s.merged, (p) => p.agent, now)
 
-	const showSlow = slow !== null && one(params.slow) === '1'
+	const showSlow = slow !== null && one(params['slow']) === '1'
 	const rows = showSlow ? slow.waited : tableRows(prs, s.merged, now, sort)
-	const showAll = one(params.all) === '1'
+	const showAll = one(params['all']) === '1'
 	const shown = showAll ? rows : rows.slice(0, TABLE_ROWS)
 	const href = (extra: Record<string, string>) =>
 		`/pipeline?${new URLSearchParams({
@@ -341,7 +341,7 @@ async function Flow({
 								'Slowest step',
 								(r) => {
 									const i = slowestIndex(r.steps)
-									return i === null ? '—' : STEPS[i]
+									return i === null ? '—' : (STEPS[i] ?? '—')
 								},
 							]}
 						/>

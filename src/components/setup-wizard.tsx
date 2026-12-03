@@ -46,6 +46,8 @@ export function SetupWizard() {
 	const [step, setStep] = useState(0)
 	const [done, setDone] = useState<boolean[]>(STEPS.map(() => false))
 	const [finished, setFinished] = useState<string | null>(null)
+	const current = STEPS[step]
+	const upNext = STEPS[step + 1]
 	const pass = (i: number, ok = true) => setDone((d) => d.map((v, j) => (j === i ? ok : v)))
 
 	if (finished !== null) return <DoneCard host={finished} />
@@ -88,11 +90,9 @@ export function SetupWizard() {
 				<div className="md:hidden">
 					<div className="flex items-baseline justify-between text-sm">
 						<span className="font-medium">
-							Step {step + 1} of {STEPS.length} · {STEPS[step].name}
+							Step {step + 1} of {STEPS.length} · {current?.name}
 						</span>
-						{STEPS[step + 1] && (
-							<span className="text-xs text-muted-foreground">Next: {STEPS[step + 1].name}</span>
-						)}
+						{upNext && <span className="text-xs text-muted-foreground">Next: {upNext.name}</span>}
 					</div>
 					<div className="mt-2 flex gap-1" aria-hidden>
 						{STEPS.map((s, i) => (

@@ -21,6 +21,7 @@ import {
 	type Track,
 	timeline,
 } from './agent-config-history'
+import { defined } from './test-helpers'
 
 const CH = '11111111-2222-4333-8444-555555555555'
 const OWNER = 'b'.repeat(64)
@@ -193,12 +194,12 @@ describe('timeline', () => {
 			[s2.id, i2.id],
 			[s1.id, i1.id],
 		])
-		expect(e[1].note).toBe('Bumble: model to opus, instructions')
-		expect(e[1].settings?.n).toBe(2)
-		expect(e[1].instructions?.n).toBe(2)
-		expect(e[1].settings?.before?.id).toBe(s1.id)
-		expect(entryTitle(e[0])).toBe('Instructions revision 3')
-		expect(entryTitle(e[1])).toBe('Revision 2')
+		expect(defined(e[1]).note).toBe('Bumble: model to opus, instructions')
+		expect(defined(e[1]).settings?.n).toBe(2)
+		expect(defined(e[1]).instructions?.n).toBe(2)
+		expect(defined(e[1]).settings?.before?.id).toBe(s1.id)
+		expect(entryTitle(defined(e[0]))).toBe('Instructions revision 3')
+		expect(entryTitle(defined(e[1]))).toBe('Revision 2')
 	})
 
 	it("doesn't join revisions from different keys or notes", () => {
@@ -216,7 +217,7 @@ describe('timeline', () => {
 			note: 'Bumble: model to opus, instructions',
 		})
 		const e = timeline(track(SETTINGS_TYPE, [s3, s2, s1]), I, CH)
-		expect(e[0].note).toBeNull()
+		expect(defined(e[0]).note).toBeNull()
 	})
 
 	it("numbers by the relay's count when only a page is loaded", () => {
@@ -225,27 +226,27 @@ describe('timeline', () => {
 			track(INSTRUCTIONS_TYPE, []),
 			CH
 		)
-		expect(e[0].settings?.n).toBe(40)
-		expect(e[0].settings?.beforeMissing).toBe(true)
+		expect(defined(e[0]).settings?.n).toBe(40)
+		expect(defined(e[0]).settings?.beforeMissing).toBe(true)
 		const unknown = timeline(
 			track(SETTINGS_TYPE, [s2], { count: null, done: false }),
 			track(INSTRUCTIONS_TYPE, []),
 			CH
 		)
-		expect(entryTitle(unknown[0])).toBe('Revision')
+		expect(entryTitle(defined(unknown[0]))).toBe('Revision')
 	})
 
 	it('marks the newest save Live when it holds a current head', () => {
 		const e = timeline(S, I, CH)
 		const heads = { settings: s2.id, instructions: i3.id }
-		expect(isLive(e, e[0], heads)).toBe(true)
-		expect(isLive(e, e[1], heads)).toBe(false)
+		expect(isLive(e, defined(e[0]), heads)).toBe(true)
+		expect(isLive(e, defined(e[1]), heads)).toBe(false)
 	})
 
 	it("flags a revision Buzz can't use", () => {
 		const bad = { ...s1, content: '{}' }
 		const e = timeline(track(SETTINGS_TYPE, [bad]), track(INSTRUCTIONS_TYPE, []), CH)
-		expect(e[0].settings?.problem).toBe('Unknown artifact version')
+		expect(defined(e[0]).settings?.problem).toBe('Unknown artifact version')
 	})
 })
 

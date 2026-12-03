@@ -40,8 +40,8 @@ function fields(buf: Uint8Array): Field[] {
 	const varint = () => {
 		let r = 0
 		for (let mul = 1, n = 0; n < 10; mul *= 128, n++) {
-			if (i >= buf.length) throw new Error('truncated varint')
 			const b = buf[i++]
+			if (b === undefined) throw new Error('truncated varint')
 			r += (b & 0x7f) * mul
 			if (!(b & 0x80)) return r
 		}
@@ -121,7 +121,7 @@ export function decodeCostPoints(buf: Uint8Array): CostPoint[] {
 		// Resource { repeated KeyValue attributes = 1 }
 		const res = parts.find((f) => f.n === 1)
 		const resource = res ? attributes(fields(res.bytes).filter((f) => f.n === 1)) : {}
-		const agent = resource.agent?.trim() || UNATTRIBUTED
+		const agent = resource['agent']?.trim() || UNATTRIBUTED
 		for (const sm of parts) {
 			if (sm.n !== 2) continue
 			// ScopeMetrics { repeated Metric metrics = 2 }
@@ -216,7 +216,7 @@ export function decodeApiEvents(buf: Uint8Array): ApiEvent[] {
 		const parts = fields(rl.bytes)
 		const res = parts.find((f) => f.n === 1)
 		const resource = res ? attributes(fields(res.bytes).filter((f) => f.n === 1)) : {}
-		const agent = resource.agent?.trim() || UNATTRIBUTED
+		const agent = resource['agent']?.trim() || UNATTRIBUTED
 		for (const sl of parts) {
 			if (sl.n !== 2) continue
 			// ScopeLogs { repeated LogRecord log_records = 2 }
@@ -232,12 +232,12 @@ export function decodeApiEvents(buf: Uint8Array): ApiEvent[] {
 				const observed = f.find((x) => x.n === 11)
 				const ms = (time && nanosToMs(time.bytes)) || (observed && nanosToMs(observed.bytes))
 				if (!ms) continue
-				const status = Number(attrs.status_code)
+				const status = Number(attrs['status_code'])
 				out.push({
 					id: seriesKey({ ...attrs, '~agent': agent, '~at': String(ms) }),
 					at: new Date(ms),
 					agent,
-					model: attrs.model ?? '',
+					model: attrs['model'] ?? '',
 					kind,
 					status: kind === 'error' && Number.isInteger(status) && status > 0 ? status : null,
 				})

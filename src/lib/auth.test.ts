@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { schnorr } from '@noble/curves/secp256k1.js'
 import { describe, expect, it, vi } from 'vitest'
+import { defined } from './test-helpers'
 
 vi.mock('server-only', () => ({}))
 vi.mock('next/headers', () => ({}))
@@ -183,7 +184,8 @@ describe('encryptSecret', () => {
 		expect(decryptSecret(value)).toBe('a'.repeat(64))
 		// A fresh IV each time.
 		expect(encryptSecret('x')).not.toBe(encryptSecret('x'))
-		const [iv, body, tag] = value.split('.')
+		const [iv, rawBody, tag] = value.split('.')
+		const body = defined(rawBody, 'the ciphertext')
 		const flipped = `${iv}.${body.slice(0, -2)}${body.at(-2) === 'A' ? 'B' : 'A'}${body.at(-1)}.${tag}`
 		expect(decryptSecret(flipped)).toBeNull()
 		expect(decryptSecret(`${iv}.${body}`)).toBeNull()

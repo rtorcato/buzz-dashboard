@@ -48,13 +48,13 @@ const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v : null)
 /** The filters from the page's search params; anything unknown is dropped. */
 export function parseFilters(p: Record<string, string | string[] | undefined>): Filters {
 	return {
-		q: str(p.q)?.trim() ?? '',
-		repo: str(p.repo),
-		agent: str(p.agent),
-		source: pick(p.source, ['github', 'buzz', 'ingest']),
-		type: pick(p.type, Object.keys(TYPES) as EventType[]),
-		kind: typeof p.kind === 'string' && KIND_RE.test(p.kind) ? p.kind : null,
-		range: pick(p.range, Object.keys(RANGES) as Range[]) ?? DEFAULT_RANGE,
+		q: str(p['q'])?.trim() ?? '',
+		repo: str(p['repo']),
+		agent: str(p['agent']),
+		source: pick(p['source'], ['github', 'buzz', 'ingest']),
+		type: pick(p['type'], Object.keys(TYPES) as EventType[]),
+		kind: typeof p['kind'] === 'string' && KIND_RE.test(p['kind']) ? p['kind'] : null,
+		range: pick(p['range'], Object.keys(RANGES) as Range[]) ?? DEFAULT_RANGE,
 	}
 }
 
@@ -117,9 +117,9 @@ const GITHUB: Record<string, [RowIcon, string]> = {
 
 // "added ai-ready to" / "removed ai-wip from" for a label row (#54).
 function githubVerb(e: HistoryEvent): string {
-	const label = e.data?.label
+	const label = e.data?.['label']
 	if (e.kind === 'labelled' && typeof label === 'string') {
-		return e.data?.action === 'removed' ? `removed ${label} from` : `added ${label} to`
+		return e.data?.['action'] === 'removed' ? `removed ${label} from` : `added ${label} to`
 	}
 	return e.kind.replace(/_/g, ' ')
 }
@@ -160,11 +160,11 @@ export function toRow(e: HistoryEvent, names: Names, q = ''): Row {
 		}
 	}
 	const [icon, verb] = GITHUB[e.kind] ?? ['other', githubVerb(e)]
-	const number = e.data?.number
+	const number = e.data?.['number']
 	// The mockups name a repo without its owner: "example-app#42".
 	const name = e.repo?.split('/').pop()
 	if (e.kind === 'released') {
-		const tag = typeof e.data?.tag === 'string' ? e.data.tag : null
+		const tag = typeof e.data?.['tag'] === 'string' ? e.data['tag'] : null
 		return {
 			id,
 			at,

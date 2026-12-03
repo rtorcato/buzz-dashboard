@@ -6,7 +6,8 @@
 const LOCAL = /^(localhost|127(?:\.\d{1,3}){3}|\[::1\])$/i
 
 function hostOf(rest: string): string {
-	return rest.split(/[/?#]/)[0].replace(/:\d+$/, '')
+	const [host = ''] = rest.split(/[/?#]/)
+	return host.replace(/:\d+$/, '')
 }
 
 export function normaliseRelayUrl(input: string): string {
@@ -14,7 +15,7 @@ export function normaliseRelayUrl(input: string): string {
 	if (!raw) return ''
 	const scheme = /^([a-z][a-z0-9+.-]*):\/\//i.exec(raw)
 	const rest = scheme ? raw.slice(scheme[0].length) : raw
-	const proto = scheme?.[1].toLowerCase()
+	const proto = scheme?.[1]?.toLowerCase()
 	// ws:// and wss:// are already relay URLs; keep them as typed.
 	if (proto === 'ws' || proto === 'wss') {
 		return `${proto}://${rest}`.replace(/\/+$/, '')
