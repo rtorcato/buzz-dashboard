@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { defined } from './test-helpers'
 
 vi.mock('server-only', () => ({}))
 
@@ -38,7 +39,7 @@ describe('parseStatusFeed config', () => {
 			},
 		})
 		expect(f?.host).toBe('m4')
-		expect(f?.runtime['abc']?.config).toEqual({
+		expect(defined(f?.runtime['abc']).config).toEqual({
 			runtime: null,
 			model: 'm',
 			respondTo: null,
@@ -54,11 +55,11 @@ describe('detectDrift', () => {
 	it('flags differing prompt and model', () => {
 		const d = detectDrift([feed('m4', 'running', 'a', 'h1'), feed('m1', 'stopped', 'b', 'h2')])
 		expect(d).toHaveLength(1)
-		expect(d[0]?.kinds).toEqual(['prompt', 'model'])
+		expect(defined(d[0]).kinds).toEqual(['prompt', 'model'])
 	})
 	it('flags running on two hosts', () => {
 		const d = detectDrift([feed('m4', 'running', 'a', 'h1'), feed('m1', 'running', 'a', 'h1')])
-		expect(d[0]?.kinds).toEqual(['multi-host'])
+		expect(defined(d[0]).kinds).toEqual(['multi-host'])
 	})
 	it('is clean when hosts match and one is stopped', () => {
 		expect(
@@ -92,8 +93,8 @@ describe('multiHostRows', () => {
 			])
 		)
 		expect(rows).toHaveLength(1)
-		expect(rows[0]?.title).toBe('Atlas is running on 2 hosts')
-		expect(rows[0]?.detail).toContain('m1 and m4')
+		expect(defined(rows[0]).title).toBe('Atlas is running on 2 hosts')
+		expect(defined(rows[0]).detail).toContain('m1 and m4')
 	})
 	it('leaves prompt and model drift off Needs you', () => {
 		expect(
@@ -129,6 +130,6 @@ describe('multiHostRows offline', () => {
 				]
 			)
 		)
-		expect(rows[0]?.title).toBe('Atlas is running on 2 hosts')
+		expect(defined(rows[0]).title).toBe('Atlas is running on 2 hosts')
 	})
 })

@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
+import { defined } from './test-helpers'
 
 vi.mock('server-only', () => ({}))
 
@@ -36,7 +37,7 @@ describe('parseCommunities', () => {
 	it('reads a valid list', () => {
 		const list = parseCommunities(JSON.stringify([entry('acme'), entry('hobby')]))
 		expect(list.map((c) => c.id)).toEqual(['acme', 'hobby'])
-		expect(list[0]?.githubOwners).toEqual([])
+		expect(defined(list[0]).githubOwners).toEqual([])
 	})
 	it('is empty for nothing, bad JSON, a bad id or duplicate ids', () => {
 		expect(parseCommunities(undefined)).toEqual([])

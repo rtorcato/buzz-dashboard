@@ -85,14 +85,15 @@ export function parseStatusFeed(json: unknown): StatusFeed | null {
 		}
 		const since = secs(r['since'])
 		if (Number.isNaN(since)) continue
-		runtime[pubkey] = {
+		const entry: Runtime = {
 			state: r['state'] as Runtime['state'],
 			since,
 			lastTurn: orNull(secs(r['last_turn'])),
 			model: typeof r['model'] === 'string' ? r['model'] : null,
 		}
 		const config = parseAgentConfig(r['config'])
-		if (config) runtime[pubkey] = { ...runtime[pubkey]!, config }
+		if (config) entry.config = config
+		runtime[pubkey] = entry
 	}
 	const feed: StatusFeed = {
 		publishedAt,

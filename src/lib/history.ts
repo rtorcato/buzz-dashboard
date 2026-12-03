@@ -126,7 +126,8 @@ export async function ensureCommunities(): Promise<string> {
 	const db = historyDb()
 	const saved = readSavedConfig()
 	const list = readCommunities(process.env, saved)
-	if (list.length) {
+	const [first] = list
+	if (first) {
 		for (const c of list) {
 			const relayUrl = normalizeRelay(c.relayUrl)
 			await db
@@ -137,7 +138,7 @@ export async function ensureCommunities(): Promise<string> {
 					set: { label: c.label, relayUrl, retiredAt: null },
 				})
 		}
-		return list[0]!.id
+		return first.id
 	}
 	const relayUrl = normalizeRelay(readServerEnv(process.env, saved).buzzRelayUrl)
 	if (!relayUrl) throw new Error('BUZZ_RELAY_URL is not a ws(s) URL')
