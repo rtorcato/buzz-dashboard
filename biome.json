@@ -15,18 +15,6 @@
       "!**/*.yml"
     ]
   },
-  "formatter": {
-    "indentStyle": "space",
-    "indentWidth": 2,
-    "lineWidth": 80
-  },
-  "javascript": {
-    "formatter": {
-      "quoteStyle": "double",
-      "trailingCommas": "all",
-      "semicolons": "always"
-    }
-  },
   "linter": {
     "domains": {
       "next": "recommended",
