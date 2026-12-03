@@ -98,7 +98,8 @@ const trusted = (author: { login: string } | null | undefined) =>
 /** The agent named by the first bot header in `body`, or null. */
 export function headerAgent(body: string | null | undefined): string | null {
 	const m = HEADER_RE.exec(body ?? '')
-	return m ? agentName(m[1].trim()) : null
+	const name = m?.[1]
+	return name === undefined ? null : agentName(name.trim())
 }
 
 type RawComment = {
@@ -366,12 +367,18 @@ export async function getGitHub(token: string, now = new Date()): Promise<GitHub
 			console.error(`GitHub releases for ${owner}:`, err)
 		}
 	}
+	// GitHub answers every alias asked for; a missing one was always an error.
+	const answer = (alias: string): RawSearch => {
+		const search = data[alias]
+		if (!search) throw new Error(`GitHub search ${alias} missing from the response`)
+		return search
+	}
 	const prs = slices
-		.flatMap((_, i) => nodes(data[`s${i}`]))
+		.flatMap((_, i) => nodes(answer(`s${i}`)))
 		.map(toItem)
 		.sort((a, b) => b.createdAt - a.createdAt)
 	return {
-		claims: nodes(data.claims)
+		claims: nodes(answer('claims'))
 			.map(toClaim)
 			.sort((a, b) => b.createdAt - a.createdAt),
 		prs,
@@ -428,7 +435,7 @@ function refresh(token: string): Promise<Fetched> {
 export async function readGitHub(): Promise<GitHubResult> {
 	// Read directly: readServerEnv() also demands the relay vars, and a relay
 	// misconfiguration shouldn't take GitHub down with it.
-	const token = process.env.GITHUB_TOKEN
+	const token = process.env['GITHUB_TOKEN']
 	if (!token) return { github: null, error: 'GITHUB_TOKEN is not set' }
 	const age = last ? Date.now() - Date.parse(last.fetchedAt) : Infinity
 	if (last && age < STALE_MS) {

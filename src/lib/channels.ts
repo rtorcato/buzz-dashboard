@@ -118,9 +118,10 @@ export function buildChannelMap({
 			if (!name) return null
 			const pubkeys = [
 				...new Set(
-					(lists.get(id)?.tags ?? [])
-						.filter((t) => t[0] === 'p' && /^[0-9a-f]{64}$/.test(t[1] ?? ''))
-						.map((t) => t[1])
+					(lists.get(id)?.tags ?? []).flatMap((t) => {
+						const key = t[1]
+						return t[0] === 'p' && key && /^[0-9a-f]{64}$/.test(key) ? [key] : []
+					})
 				),
 			]
 			const isPrivate = hasTag(m, 'private')

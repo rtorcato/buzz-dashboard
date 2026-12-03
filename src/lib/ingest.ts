@@ -301,6 +301,8 @@ export async function ingestTurns(record: SignerRecord): Promise<number> {
 			)
 			batch.forEach((e, j) => {
 				const p = plain[j]
+				// allSettled answers once per input, so there is one for every report.
+				if (!p) return
 				// A report that fails to decrypt or parse is skipped, as NIP-AM says,
 				// and given up on once it keeps failing. A signer that didn't answer
 				// in time says nothing about the report, so that isn't counted.

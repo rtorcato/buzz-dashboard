@@ -312,7 +312,7 @@ async function currentItems(
 			})
 		}
 	}
-	const reads = githubReads(excludedLabels(process.env.NEEDS_YOU_EXCLUDE_LABELS))
+	const reads = githubReads(excludedLabels(process.env['NEEDS_YOU_EXCLUDE_LABELS']))
 	const silent = ruleOf(config, 'silent')
 	if (reads.length || silent.on) {
 		const { github } = await readGitHub()
@@ -369,8 +369,8 @@ async function currentItems(
 			}
 		}
 	}
-	const { releases } = process.env.GITHUB_TOKEN ? await readReleases() : { releases: null }
-	if (process.env.GITHUB_TOKEN && !releases) {
+	const { releases } = process.env['GITHUB_TOKEN'] ? await readReleases() : { releases: null }
+	if (process.env['GITHUB_TOKEN'] && !releases) {
 		complete = false
 		down.push('release')
 	}
@@ -430,7 +430,9 @@ export async function runAlerts(now = Date.now()) {
 		}
 		// Retried next pass only if no channel took it.
 		if (sent.some((r) => r.status === 'fulfilled')) {
-			state[item.key] = { ...state[item.key], sent: now }
+			// dueAlerts records every item it was given, so the entry is there.
+			const entry = state[item.key]
+			if (entry) state[item.key] = { ...entry, sent: now }
 		}
 	}
 	await setSetting(STATE_KEY, state)

@@ -239,7 +239,7 @@ export function rowMute(
 	now: number
 ): { until: number | null } | null {
 	if (!keys.length || !keys.every((k) => isMuted(mutes, k, now))) return null
-	const untils = keys.flatMap((k) => mutes[k].until ?? [])
+	const untils = keys.flatMap((k) => mutes[k]?.until ?? [])
 	return { until: untils.length ? Math.min(...untils) : null }
 }
 

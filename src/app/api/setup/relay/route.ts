@@ -19,7 +19,7 @@ export async function POST(request: Request) {
 	} | null
 	const url = typeof body?.url === 'string' ? normaliseRelayUrl(body.url) : ''
 	const saved = readSavedConfig()
-	if (!saved.BUZZ_PRIVATE_KEY || !saved.BUZZ_AUTH_TAG || !saved.BUZZ_OWNER_PUBKEY) {
+	if (!saved['BUZZ_PRIVATE_KEY'] || !saved['BUZZ_AUTH_TAG'] || !saved['BUZZ_OWNER_PUBKEY']) {
 		return Response.json(
 			{ error: 'Finish the Dashboard key and Owner steps first.' },
 			{ status: 409 }
@@ -27,9 +27,9 @@ export async function POST(request: Request) {
 	}
 	const result = await checkRelay({
 		url,
-		privateKey: saved.BUZZ_PRIVATE_KEY,
-		authTag: saved.BUZZ_AUTH_TAG,
-		owner: saved.BUZZ_OWNER_PUBKEY,
+		privateKey: saved['BUZZ_PRIVATE_KEY'],
+		authTag: saved['BUZZ_AUTH_TAG'],
+		owner: saved['BUZZ_OWNER_PUBKEY'],
 	})
 	if (result.ok) saveConfig({ BUZZ_RELAY_URL: url })
 	return Response.json(result, { headers: { 'cache-control': 'no-store' } })

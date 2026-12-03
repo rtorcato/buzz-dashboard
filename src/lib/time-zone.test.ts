@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { defined } from './test-helpers'
 import { resolveTimeZone, startOfDay, startOfHour, systemTimeZone, zoneParts } from './time-zone'
 
 vi.mock('server-only', () => ({}))
@@ -40,7 +41,7 @@ describe('time zone (#153)', () => {
 		expect(nyDays[6]).toBe(utc(2026, 10, 19, 5))
 		expect(nyDays[0]).toBe(utc(2026, 10, 13, 5))
 		const at = utc(2026, 10, 20, 2, 30)
-		expect(weekHourGrid([at], 1, 'UTC')[5][2]).toBe(1)
-		expect(weekHourGrid([at], 1, 'America/New_York')[4][21]).toBe(1)
+		expect(defined(weekHourGrid([at], 1, 'UTC')[5])[2]).toBe(1)
+		expect(defined(weekHourGrid([at], 1, 'America/New_York')[4])[21]).toBe(1)
 	})
 })

@@ -52,7 +52,9 @@ export function FlowFilters({
 				className="shrink-0"
 				spacing={0}
 				value={[range]}
-				onValueChange={(next) => set('range', next[0] === DEFAULT_FLOW_RANGE ? null : next[0])}
+				onValueChange={(next) =>
+					set('range', next[0] === DEFAULT_FLOW_RANGE ? null : (next[0] ?? null))
+				}
 			>
 				{Object.keys(FLOW_RANGES).map((r) => (
 					<ToggleGroupItem key={r} value={r} className="h-9 px-3 max-md:h-11">

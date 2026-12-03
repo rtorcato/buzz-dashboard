@@ -196,13 +196,14 @@ export function quietClaims(
 	return input.agents
 		.flatMap((a): QuietClaim[] => {
 			const claims = claimsOf(input.claims, a.name)
-			if (!claims.length) return []
+			const [first] = claims
+			if (!first) return []
 			const mine = input.buckets.filter((b) => b.agent === a.name)
 			return [
 				{
 					agent: a.name,
 					since: quietStart(lastTurnOf(a, mine), claims),
-					key: claims[0].key,
+					key: first.key,
 					more: claims.length - 1,
 				},
 			]
@@ -225,8 +226,10 @@ export function buildHealth(input: HealthInput): AgentHealth[] {
 			if (i < 0 || i > 23) continue
 			const c = zero()
 			add(c, b)
-			hourly[i].ok += c.attempts - c.errors
-			hourly[i].errors += c.errors
+			const slot = hourly[i]
+			if (!slot) continue
+			slot.ok += c.attempts - c.errors
+			slot.errors += c.errors
 		}
 		const lastTurn = lastTurnOf(a, mine)
 		const claims = claimsOf(input.claims, a.name)

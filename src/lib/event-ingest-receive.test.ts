@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { defined } from './test-helpers'
 
 // #199: POST /api/events end to end, over an in-memory stand-in for the two
 // tables. Covers the issue's acceptance: 401, 415, 413/400, 429, rotation.
@@ -23,8 +24,8 @@ const fakeDb = {
 	execute: async () => ({
 		rows: tokens.map((t) => {
 			const ats = [...stored.values()]
-				.filter((e) => e.platform === t.platform)
-				.map((e) => e.at as Date)
+				.filter((e) => e['platform'] === t.platform)
+				.map((e) => e['at'] as Date)
 				.sort((a, b) => b.getTime() - a.getTime())
 			return {
 				platform: t.platform,
@@ -50,18 +51,19 @@ const fakeDb = {
 				returning: async () => {
 					const row = v as TokenRow
 					const i = tokens.findIndex((t) => t.hive === row.hive && t.platform === row.platform)
-					if (i < 0) tokens.push({ ...row })
-					else Object.assign(tokens[i], set)
+					const existing = tokens[i]
+					if (existing) Object.assign(existing, set)
+					else tokens.push({ ...row })
 					return [tokens[i < 0 ? tokens.length - 1 : i]]
 				},
 			}),
 			onConflictDoNothing: () => ({
 				returning: async () => {
 					if (failInsert) throw new Error('db down')
-					const key = `${v.source} ${v.sourceId}`
+					const key = `${v['source']} ${v['sourceId']}`
 					if (stored.has(key)) return []
 					stored.set(key, v)
-					return [{ sourceId: v.sourceId }]
+					return [{ sourceId: v['sourceId'] }]
 				},
 			}),
 		}),
@@ -230,13 +232,13 @@ describe('rate limit', () => {
 
 describe('token list', () => {
 	it('shows a masked token and the newest event, kept across a rotation', async () => {
-		let [row] = await listPlatformTokens(HIVE)
+		let row = defined((await listPlatformTokens(HIVE))[0])
 		expect(row).toMatchObject({ platform: 'claude-code', lastEventAt: null })
 		expect(row.masked).toMatch(/^hive_evt_•{14}.{4}$/)
 		expect(row.masked).not.toContain(token.slice(9, -4))
 		await post(token)
 		await rotatePlatformToken(HIVE, 'claude-code', [])
-		;[row] = await listPlatformTokens(HIVE)
+		row = defined((await listPlatformTokens(HIVE))[0])
 		expect(row.lastEventAt).not.toBeNull()
 		expect(row.linkHosts).toEqual(['github.com'])
 	})

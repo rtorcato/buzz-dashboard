@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { defined } from './test-helpers'
 
 vi.mock('server-only', () => ({}))
 
@@ -114,11 +115,15 @@ describe('groupMedia and takeFiles', () => {
 			['a', 1],
 			[OTHER, 1],
 		])
-		expect(groups[0].dates.map((d) => d.date)).toEqual(['2026-10-09', '2026-10-07', '2026-10-06'])
+		expect(defined(groups[0]).dates.map((d) => d.date)).toEqual([
+			'2026-10-09',
+			'2026-10-07',
+			'2026-10-06',
+		])
 	})
 
 	it('caps tiles across dates', () => {
-		const b = groupMedia(files)[0]
+		const b = defined(groupMedia(files)[0])
 		expect(takeFiles(b.dates.slice(0, 2), 2).map((d) => d.files.length)).toEqual([1, 1])
 		expect(takeFiles(b.dates, 10).flatMap((d) => d.files)).toHaveLength(4)
 	})

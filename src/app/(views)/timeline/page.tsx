@@ -33,7 +33,7 @@ import {
 	historyStats,
 	listEvents,
 } from '@/lib/history'
-import { agentName, dayStarts, loadHive } from '@/lib/hive'
+import { agentName, dayStarts, loadHive, windowStart } from '@/lib/hive'
 import { githubRows } from '@/lib/ingest'
 import { getNeedsYou, needsYouRefs } from '@/lib/needs-you'
 import { npubEncode } from '@/lib/npub'
@@ -305,10 +305,11 @@ export default async function TimelinePage({ searchParams }: PageProps<'/timelin
 		)
 	}
 
-	const limit = Math.min(MAX_ROWS, Math.max(PAGE_SIZE, Number(params.n) || PAGE_SIZE))
+	const limit = Math.min(MAX_ROWS, Math.max(PAGE_SIZE, Number(params['n']) || PAGE_SIZE))
 	const days = dayStarts(now, RANGES[filters.range].days)
+	const firstDay = windowStart(now, RANGES[filters.range].days)
 	const query: EventQuery = {
-		since: new Date(days[0] * 1000),
+		since: new Date(firstDay * 1000),
 		source: filters.source ?? undefined,
 		kinds: filters.kind
 			? [filters.kind]
@@ -388,7 +389,7 @@ export default async function TimelinePage({ searchParams }: PageProps<'/timelin
 							counts={counts}
 							current={counts.length - 1}
 							label="Matches per day"
-							caption={[shortDate(new Date(days[0] * 1000)), 'Matches per day', 'Today']}
+							caption={[shortDate(new Date(firstDay * 1000)), 'Matches per day', 'Today']}
 							className="hidden max-w-md md:block"
 						/>
 					</div>

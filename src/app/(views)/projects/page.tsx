@@ -32,7 +32,7 @@ const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`
 export default async function ProjectsPage({ searchParams }: PageProps<'/projects'>) {
 	// The registry lives in the history store (#166).
 	if (!historyEnabled()) notFound()
-	const show = ownKey<keyof typeof SHOWS>(SHOWS, one((await searchParams).show), 'all')
+	const show = ownKey<keyof typeof SHOWS>(SHOWS, one((await searchParams)['show']), 'all')
 	const [projects, needsYou, { hive }, { github }] = await Promise.all([
 		loadScopeProjects(),
 		getNeedsYou(),

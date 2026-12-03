@@ -64,7 +64,7 @@ const KIND: Record<NeedsYouKind, { icon: LucideIcon; tone: string }> = {
 	},
 }
 
-const capitalize = (s: string) => s[0].toUpperCase() + s.slice(1)
+const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
 export function NeedsYouCard({
 	data,
@@ -139,6 +139,7 @@ export function NeedsYouCard({
 		mute: row.keys && snooze ? rowMute(row.keys, snooze.mutes, now) : null,
 	}))
 	const snoozed = rows.flatMap((r) => (r.mute?.until ? [r.mute.until] : []))
+	const [firstSnooze] = snoozed
 	const acked = rows.filter((r) => r.mute && r.mute.until === null).length
 	const canSnooze = (row: NeedsYouRow) => Boolean(row.keys?.length && snooze?.canEdit)
 
@@ -221,10 +222,10 @@ export function NeedsYouCard({
 						<span className="inline-flex items-center gap-1.5">
 							<AlarmClock className="size-3.5" aria-hidden />
 							{snoozed.length} snoozed
-							{snoozed.length === 1 && (
+							{snoozed.length === 1 && firstSnooze !== undefined && (
 								<>
 									{' until '}
-									<LocalTime at={snoozed[0] / 1000} />
+									<LocalTime at={firstSnooze / 1000} />
 								</>
 							)}
 						</span>

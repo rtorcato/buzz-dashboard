@@ -44,7 +44,7 @@ export function communitySlug(relayUrl: string | undefined): string | null {
 	if (url.protocol !== 'wss:' && url.protocol !== 'ws:') return null
 	const label = url.hostname
 		.split('.')[0]
-		.toLowerCase()
+		?.toLowerCase()
 		.replace(/[^a-z0-9-]+/g, '-')
 		.replace(/^-+|-+$/g, '')
 	return label || 'default'

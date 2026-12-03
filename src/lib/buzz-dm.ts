@@ -47,7 +47,7 @@ export function dmSetup(
 	env: ServerEnv,
 	extra: Record<string, string | undefined> = mergeConfig(process.env, readSavedConfig())
 ): DmSetup {
-	const key = extra.BUZZ_DM_PRIVATE_KEY || env.buzzPrivateKey
+	const key = extra['BUZZ_DM_PRIVATE_KEY'] || env.buzzPrivateKey
 	if (!HEX64.test(key)) {
 		return { ok: false, reason: 'The posting key must be 64 hex characters' }
 	}

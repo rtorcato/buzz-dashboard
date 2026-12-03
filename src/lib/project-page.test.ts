@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Claim, GitHub, GitHubItem } from './github'
 import { openAsks, parsePrTab, projectKpis, projectPrs, prStage, prsFor } from './project-page'
 import { resolveScope, type ScopeProject } from './project-scope'
+import { defined } from './test-helpers'
 
 const NOW = 1_800_000_000
 const DAY = 86_400
@@ -176,7 +177,7 @@ describe('openAsks', () => {
 			['needs', 'db-common#2'],
 			['merge', 'db-common#1'],
 		])
-		expect(asks[1].detail).toBe('ai-needs-db')
+		expect(defined(asks[1]).detail).toBe('ai-needs-db')
 	})
 	it('lists a blocked PR once', () => {
 		const blockedPr = item({
@@ -185,7 +186,7 @@ describe('openAsks', () => {
 		})
 		const asks = openAsks(github([blockedPr], [claim({ ...blockedPr, claimedAt: NOW })]), scope)
 		expect(asks).toHaveLength(1)
-		expect(asks[0].kind).toBe('blocked')
+		expect(defined(asks[0]).kind).toBe('blocked')
 	})
 	it('skips a closed PR', () => {
 		expect(openAsks(github([item({ labels: ['merge-ready'], closedAt: NOW })]), scope)).toEqual([])

@@ -69,8 +69,8 @@ function toTile(env: MediaEnv, f: MediaFile): Tile {
 
 export default async function MediaPage({ searchParams }: PageProps<'/media'>) {
 	const params = await searchParams
-	const repo = typeof params.repo === 'string' ? params.repo : null
-	const shown = Math.max(PAGE_SIZE, Number(params.n) || PAGE_SIZE)
+	const repo = typeof params['repo'] === 'string' ? params['repo'] : null
+	const shown = Math.max(PAGE_SIZE, Number(params['n']) || PAGE_SIZE)
 
 	let env: MediaEnv
 	let files: MediaFile[]

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NostrEvent } from './relay'
+import { defined } from './test-helpers'
 
 vi.mock('server-only', () => ({}))
 // Paging needs 1000+ events; signing that many takes seconds, so that test
@@ -137,7 +138,7 @@ describe('HiveStore with the Buzz relay source', () => {
 		expect(store.getStatus()).toMatchObject({ state: 'live', mode: 'live' })
 		expect(store.hive()?.feed.map((f) => f.text)).toEqual(['older'])
 		// One REQ with every hive filter; the kind 9 one starts at the window.
-		const [req] = sockets[0].reqs()
+		const req = defined(defined(sockets[0]).reqs()[0])
 		expect(req.slice(2)).toEqual([
 			{ kinds: [0] },
 			{ kinds: [39000] },
@@ -146,19 +147,19 @@ describe('HiveStore with the Buzz relay source', () => {
 		])
 
 		// Live: a new message and a renamed profile arrive on the open REQ.
-		sockets[0].emit(['EVENT', 'hive', message('newer', s(T0) - 10)])
-		sockets[0].emit(['EVENT', 'hive', profile('Wozniak', s(T0) - 5)])
+		defined(sockets[0]).emit(['EVENT', 'hive', message('newer', s(T0) - 10)])
+		defined(sockets[0]).emit(['EVENT', 'hive', profile('Wozniak', s(T0) - 5)])
 		const hive = store.hive()
 		expect(hive?.feed.map((f) => [f.author, f.text])).toEqual([
 			['Wozniak', 'newer'],
 			['Wozniak', 'older'],
 		])
 		// A stale copy of the profile doesn't win back.
-		sockets[0].emit(['EVENT', 'hive', profile('Woz', s(T0) - 3600)])
+		defined(sockets[0]).emit(['EVENT', 'hive', profile('Woz', s(T0) - 3600)])
 		expect(store.hive()).toBe(hive)
 
 		expect(sockets).toHaveLength(1)
-		expect(sockets[0].closed).toBe(false)
+		expect(defined(sockets[0]).closed).toBe(false)
 		store.stop()
 	})
 
@@ -179,7 +180,7 @@ describe('HiveStore with the Buzz relay source', () => {
 		await flush()
 		const before = store.hive()
 
-		sockets[0].drop()
+		defined(sockets[0]).drop()
 		expect(store.getStatus().state).toBe('reconnecting')
 		// Readers during the reconnect get the last hive and open nothing.
 		await Promise.all([store.whenSettled(), store.whenSettled()])
@@ -190,7 +191,7 @@ describe('HiveStore with the Buzz relay source', () => {
 		stored.push(message('two', s(T0) - 5))
 		await vi.advanceTimersByTimeAsync(1000)
 		expect(sockets).toHaveLength(2)
-		const [req] = sockets[1].reqs()
+		const req = defined(defined(sockets[1]).reqs()[0])
 		expect(req[5]).toEqual({ kinds: [9], since: s(T0) - 600 - OVERLAP_S })
 		expect(store.getStatus().state).toBe('live')
 		expect(store.hive()?.feed.map((f) => f.text)).toEqual(['two', 'one'])
@@ -245,7 +246,7 @@ describe('HiveStore with the Buzz relay source', () => {
 		await flush()
 
 		for (let i = 0; i < DROP_LIMIT; i++) {
-			sockets[sockets.length - 1].drop()
+			defined(sockets[sockets.length - 1]).drop()
 			await vi.advanceTimersByTimeAsync(5_000)
 		}
 		expect(store.getStatus().mode).toBe('poll')
@@ -255,15 +256,15 @@ describe('HiveStore with the Buzz relay source', () => {
 		stored.push(message('two', s(Date.now()) - 1))
 		await vi.advanceTimersByTimeAsync(POLL_MS)
 		expect(sockets).toHaveLength(polls + 1)
-		const poll = sockets[sockets.length - 1]
+		const poll = defined(sockets[sockets.length - 1])
 		expect(poll.closed).toBe(true)
-		expect((poll.reqs()[0][5] as { since: number }).since).toBe(s(T0) - 600 - OVERLAP_S)
+		expect((defined(poll.reqs()[0])[5] as { since: number }).since).toBe(s(T0) - 600 - OVERLAP_S)
 		expect(store.getStatus()).toMatchObject({ state: 'live', mode: 'poll' })
 		expect(store.hive()?.feed.map((f) => f.text)).toEqual(['two', 'one'])
 
 		// After the cool-down the next tick goes Live again and stays open.
 		await vi.advanceTimersByTimeAsync(LIVE_RETRY_MS)
-		const last = sockets[sockets.length - 1]
+		const last = defined(sockets[sockets.length - 1])
 		expect(store.getStatus().mode).toBe('live')
 		expect(last.closed).toBe(false)
 		store.stop()
@@ -277,20 +278,20 @@ describe('HiveStore with the Buzz relay source', () => {
 
 		// A live event pushes the idle window back.
 		await vi.advanceTimersByTimeAsync(IDLE_PROBE_MS - 1000)
-		sockets[0].emit(['EVENT', 'hive', message('two', s(Date.now()))])
+		defined(sockets[0]).emit(['EVENT', 'hive', message('two', s(Date.now()))])
 		await vi.advanceTimersByTimeAsync(IDLE_PROBE_MS - 1000)
-		expect(sockets[0].reqs()).toHaveLength(1)
+		expect(defined(sockets[0]).reqs()).toHaveLength(1)
 
 		await vi.advanceTimersByTimeAsync(1000)
-		const [, probe] = sockets[0].reqs()
+		const probe = defined(defined(sockets[0]).reqs()[1])
 		expect(probe[1]).toMatch(/^probe-/)
 		expect(probe[2]).toEqual({ kinds: [0], limit: 1, since: s(Date.now()) })
 		// serve() answered with EOSE, so the probe sub is closed again.
-		expect(sockets[0].sent.at(-1)).toEqual(['CLOSE', probe[1]])
+		expect(defined(sockets[0]).sent.at(-1)).toEqual(['CLOSE', probe[1]])
 
 		await vi.advanceTimersByTimeAsync(PROBE_TIMEOUT_MS * 2)
 		expect(sockets).toHaveLength(1)
-		expect(sockets[0].closed).toBe(false)
+		expect(defined(sockets[0]).closed).toBe(false)
 		expect(store.getStatus().state).toBe('live')
 		store.stop()
 	})
@@ -308,11 +309,11 @@ describe('HiveStore with the Buzz relay source', () => {
 		expect(store.getStatus().state).toBe('live')
 
 		await vi.advanceTimersByTimeAsync(IDLE_PROBE_MS)
-		expect(sockets[0].reqs()).toHaveLength(2)
+		expect(defined(sockets[0]).reqs()).toHaveLength(2)
 		await vi.advanceTimersByTimeAsync(PROBE_TIMEOUT_MS - 1)
-		expect(sockets[0].closed).toBe(false)
+		expect(defined(sockets[0]).closed).toBe(false)
 		await vi.advanceTimersByTimeAsync(1)
-		expect(sockets[0].closed).toBe(true)
+		expect(defined(sockets[0]).closed).toBe(true)
 		expect(store.getStatus()).toMatchObject({
 			state: 'reconnecting',
 			error: 'Buzz relay stopped responding',
@@ -322,7 +323,7 @@ describe('HiveStore with the Buzz relay source', () => {
 		await vi.advanceTimersByTimeAsync(1000)
 		expect(sockets).toHaveLength(2)
 		expect(store.getStatus()).toMatchObject({ state: 'live', mode: 'live' })
-		expect(sockets[1].closed).toBe(false)
+		expect(defined(sockets[1]).closed).toBe(false)
 		store.stop()
 	})
 
@@ -348,9 +349,9 @@ describe('HiveStore with the Buzz relay source', () => {
 		await flush()
 
 		expect(sockets).toHaveLength(1)
-		const pages = sockets[0].reqs().slice(1)
+		const pages = defined(sockets[0]).reqs().slice(1)
 		expect(pages).toHaveLength(1)
-		expect(pages[0][2]).toMatchObject({ kinds: [9], until: s(T0) - 60 - 999 })
+		expect(defined(pages[0])[2]).toMatchObject({ kinds: [9], until: s(T0) - 60 - 999 })
 		expect(store.hive()?.feed).toHaveLength(RELAY_CAP)
 		expect(store.getStatus().state).toBe('live')
 		store.stop()

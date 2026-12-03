@@ -101,55 +101,57 @@ const secs = (v: unknown) => {
 
 function parseJob(raw: unknown): Job | null {
 	if (!isObject(raw)) return null
-	const label = str(raw.label)
-	const name = str(raw.name)
-	const schedule = str(raw.schedule)
+	const label = str(raw['label'])
+	const name = str(raw['name'])
+	const schedule = str(raw['schedule'])
 	if (!label || !name || !schedule) return null
-	const lr = isObject(raw.last_run) ? raw.last_run : null
-	const at = lr ? secs(lr.at) : null
+	const lr = isObject(raw['last_run']) ? raw['last_run'] : null
+	const at = lr ? secs(lr['at']) : null
 	const lastRun =
-		lr && at !== null && typeof lr.exit === 'number'
+		lr && at !== null && typeof lr['exit'] === 'number'
 			? {
 					at,
-					exit: lr.exit,
-					durationS: typeof lr.duration_s === 'number' ? lr.duration_s : null,
-					logLine: str(lr.log_line),
+					exit: lr['exit'],
+					durationS: typeof lr['duration_s'] === 'number' ? lr['duration_s'] : null,
+					logLine: str(lr['log_line']),
 				}
 			: null
-	const inst = isObject(raw.installed) ? raw.installed : null
+	const inst = isObject(raw['installed']) ? raw['installed'] : null
 	return {
 		label,
 		name,
-		purpose: str(raw.purpose) ?? '',
+		purpose: str(raw['purpose']) ?? '',
 		schedule,
-		next: str(raw.next),
-		loaded: raw.loaded !== false,
-		paused: raw.paused === true,
-		missed: raw.missed === true,
-		missedAt: secs(raw.missed_at),
+		next: str(raw['next']),
+		loaded: raw['loaded'] !== false,
+		paused: raw['paused'] === true,
+		missed: raw['missed'] === true,
+		missedAt: secs(raw['missed_at']),
 		lastRun,
-		runs: (Array.isArray(raw.runs) ? raw.runs : [])
+		runs: (Array.isArray(raw['runs']) ? raw['runs'] : [])
 			.filter((r): r is RunDot => r === 'ok' || r === 'fail')
 			.slice(-10),
-		wakes: (Array.isArray(raw.wakes) ? raw.wakes : []).flatMap((w) =>
-			isObject(w) && str(w.name) ? [{ name: str(w.name) as string, stale: w.stale === true }] : []
+		wakes: (Array.isArray(raw['wakes']) ? raw['wakes'] : []).flatMap((w) =>
+			isObject(w) && str(w['name'])
+				? [{ name: str(w['name']) as string, stale: w['stale'] === true }]
+				: []
 		),
-		script: str(raw.script),
-		log: str(raw.log),
+		script: str(raw['script']),
+		log: str(raw['log']),
 		// Unknown means we can't say it matches, so it shows as drifted.
-		installed: { matches: inst?.matches === true, ref: str(inst?.ref) },
+		installed: { matches: inst?.['matches'] === true, ref: str(inst?.['ref']) },
 	}
 }
 
 /** The feed, or null for an unknown version or a malformed file. */
 export function jobsFromJson(json: unknown): JobsFeed | null {
-	if (!isObject(json) || json.version !== 1) return null
-	const publishedAt = secs(json.published_at)
-	if (publishedAt === null || !Array.isArray(json.jobs)) return null
+	if (!isObject(json) || json['version'] !== 1) return null
+	const publishedAt = secs(json['published_at'])
+	if (publishedAt === null || !Array.isArray(json['jobs'])) return null
 	return {
 		publishedAt,
-		host: str(json.host) ?? 'Mac',
-		jobs: json.jobs.flatMap((j) => {
+		host: str(json['host']) ?? 'Mac',
+		jobs: json['jobs'].flatMap((j) => {
 			const p = parseJob(j)
 			return p ? [p] : []
 		}),

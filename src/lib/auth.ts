@@ -49,10 +49,10 @@ const MAX_SKEW_S = 60
 export function authMode(env: Env = process.env): AuthMode | null {
 	// Without a pinned origin a login event could be bound to whatever host the
 	// request claims (#63).
-	if (env.AUTH_MODE === 'nostr') return publicOrigin(env) ? 'nostr' : null
-	if (env.AUTH_MODE === 'proxy') {
+	if (env['AUTH_MODE'] === 'nostr') return publicOrigin(env) ? 'nostr' : null
+	if (env['AUTH_MODE'] === 'proxy') {
 		// Both are needed, or anyone could send the header.
-		return env.AUTH_PROXY_HEADER && env.AUTH_PROXY_SECRET ? 'proxy' : null
+		return env['AUTH_PROXY_HEADER'] && env['AUTH_PROXY_SECRET'] ? 'proxy' : null
 	}
 	return null
 }
@@ -64,7 +64,7 @@ export function authMode(env: Env = process.env): AuthMode | null {
  */
 export function publicOrigin(env: Env = process.env): string | null {
 	try {
-		const url = new URL(env.AUTH_PUBLIC_URL ?? '')
+		const url = new URL(env['AUTH_PUBLIC_URL'] ?? '')
 		return url.protocol === 'https:' || url.protocol === 'http:' ? url.origin : null
 	} catch {
 		return null
@@ -75,7 +75,7 @@ const b64 = (b: Buffer) => b.toString('base64url')
 
 // Derived from the dashboard's own key, so there is no extra secret to set.
 // Rotating BUZZ_PRIVATE_KEY signs everyone out.
-function derivedKey(context: string, privateKey = process.env.BUZZ_PRIVATE_KEY): Buffer {
+function derivedKey(context: string, privateKey = process.env['BUZZ_PRIVATE_KEY']): Buffer {
 	if (!privateKey) throw new Error('BUZZ_PRIVATE_KEY is not set')
 	return createHmac('sha256', privateKey).update(context).digest()
 }
@@ -145,7 +145,7 @@ export function unseal(
 /** The challenge in a sealed challenge cookie, or null. */
 export function cookieChallenge(value: string | undefined, now: number) {
 	const p = unseal(value, now)
-	return p?.typ === 'challenge' && typeof p.challenge === 'string' ? p.challenge : null
+	return p?.['typ'] === 'challenge' && typeof p['challenge'] === 'string' ? p['challenge'] : null
 }
 
 /** A fresh challenge and its sealed cookie value. */
@@ -240,15 +240,15 @@ export function proxyUser(
 	get: (name: string) => string | null,
 	env: Env = process.env
 ): string | null {
-	const header = env.AUTH_PROXY_HEADER
-	const secret = env.AUTH_PROXY_SECRET
+	const header = env['AUTH_PROXY_HEADER']
+	const secret = env['AUTH_PROXY_SECRET']
 	if (!header || !secret) return null
 	const sent = Buffer.from(get(PROXY_SECRET_HEADER) ?? '')
 	const want = Buffer.from(secret)
 	if (sent.length !== want.length || !timingSafeEqual(sent, want)) return null
 	const user = get(header)?.trim()
 	if (!user) return null
-	const allowed = (env.AUTH_PROXY_USERS ?? '').split(/[\s,]+/).filter(Boolean)
+	const allowed = (env['AUTH_PROXY_USERS'] ?? '').split(/[\s,]+/).filter(Boolean)
 	return allowed.length && !allowed.includes(user) ? null : user
 }
 
@@ -265,7 +265,7 @@ export function ownerFrom(
 	}
 	if (mode === 'nostr') {
 		const payload = unseal(session, now)
-		const pubkey = payload?.typ === 'session' ? payload.pubkey : null
+		const pubkey = payload?.['typ'] === 'session' ? payload['pubkey'] : null
 		// A key removed from BUZZ_OWNER_PUBKEY loses its session at once.
 		return typeof pubkey === 'string' && ownerPubkeys().includes(pubkey)
 			? { via: 'nostr', pubkey }
@@ -286,7 +286,7 @@ export async function getOwner(): Promise<Owner | null> {
  * gets in.
  */
 export const readsNeedSignIn = (env: Env = process.env) =>
-	/^(1|true|yes)$/i.test(env.REQUIRE_SIGN_IN_FOR_READS ?? '')
+	/^(1|true|yes)$/i.test(env['REQUIRE_SIGN_IN_FOR_READS'] ?? '')
 
 /** The one route NEEDS_YOU_READ_TOKEN opens (#193). */
 export const NEEDS_YOU_PATH = '/api/needs-you'
@@ -301,7 +301,7 @@ export function needsYouBearer(
 	authorization: string | null,
 	env: Env = process.env
 ): 'valid' | 'invalid' | 'none' {
-	const want = env.NEEDS_YOU_READ_TOKEN
+	const want = env['NEEDS_YOU_READ_TOKEN']
 	if (!want || !authorization) return 'none'
 	const given = /^Bearer (.+)$/i.exec(authorization)?.[1] ?? ''
 	const h = (s: string) => createHash('sha256').update(s).digest()

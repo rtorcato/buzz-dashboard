@@ -72,7 +72,7 @@ const str = (v: unknown) => (typeof v === 'string' ? v : null)
 export function toPrs(events: FlowEvent[]): FlowPr[] {
 	const byKey = new Map<string, FlowEvent[]>()
 	for (const e of events) {
-		const number = e.data?.number
+		const number = e.data?.['number']
 		if (!e.repo || typeof number !== 'number') continue
 		const key = `${e.repo}#${number}`
 		byKey.set(key, [...(byKey.get(key) ?? []), e])
@@ -81,10 +81,10 @@ export function toPrs(events: FlowEvent[]): FlowPr[] {
 	for (const [key, rows] of byKey) {
 		const open = rows.find((r) => r.kind === 'pr_opened')
 		if (!open?.repo) continue
-		const author = str(open.data?.author)
+		const author = str(open.data?.['author'])
 		const reviews = rows
-			.filter((r) => r.kind === 'pr_reviewed' && str(r.data?.reviewer) !== author)
-			.map((r) => ({ at: secs(r.at), state: str(r.data?.state) }))
+			.filter((r) => r.kind === 'pr_reviewed' && str(r.data?.['reviewer']) !== author)
+			.map((r) => ({ at: secs(r.at), state: str(r.data?.['state']) }))
 			.sort((a, b) => a.at - b.at)
 		const at = (kind: string) => {
 			const r = rows.find((x) => x.kind === kind)
@@ -94,12 +94,12 @@ export function toPrs(events: FlowEvent[]): FlowPr[] {
 		prs.push({
 			key,
 			repo: open.repo,
-			number: open.data?.number as number,
+			number: open.data?.['number'] as number,
 			title: open.title ?? '',
 			url: open.url,
 			agent: open.actor ?? author ?? 'Someone',
-			labels: Array.isArray(open.data?.labels)
-				? open.data.labels.filter((l): l is string => typeof l === 'string')
+			labels: Array.isArray(open.data?.['labels'])
+				? open.data['labels'].filter((l): l is string => typeof l === 'string')
 				: [],
 			opened,
 			firstReview: reviews[0]?.at ?? null,
@@ -138,7 +138,9 @@ export function median(xs: number[]): number | null {
 	if (!xs.length) return null
 	const s = xs.toSorted((a, b) => a - b)
 	const mid = s.length >> 1
-	return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2
+	// xs is not empty, so the middle values exist.
+	const hi = s[mid] ?? 0
+	return s.length % 2 ? hi : ((s[mid - 1] ?? 0) + hi) / 2
 }
 
 /** "1d 4h", "9h 20m", "45m"; under a minute is "0m". */
@@ -187,12 +189,17 @@ export function summarize(prs: FlowPr[], now: number, days: number): FlowSummary
 }
 
 /** The median of each step over `prs`, in STEPS order. */
-export const stepMedians = (prs: FlowPr[], now: number) =>
-	STEPS.map((_, i) => median(prs.map((p) => stepTimes(p, now)[i]))) as [
-		number | null,
-		number | null,
-		number | null,
+export const stepMedians = (
+	prs: FlowPr[],
+	now: number
+): [number | null, number | null, number | null] => {
+	const times = prs.map((p) => stepTimes(p, now))
+	return [
+		median(times.map((t) => t[0])),
+		median(times.map((t) => t[1])),
+		median(times.map((t) => t[2])),
 	]
+}
 
 /** Long enough to count a PR as one that waited in the slowest step. */
 export const LONG_WAIT_S = 12 * 3600
@@ -226,7 +233,7 @@ export function slowestStep(merged: FlowPr[], prevMerged: FlowPr[], now: number)
 				step,
 				median: c,
 				ratio,
-				waited: merged.filter((pr) => stepTimes(pr, now)[step] >= LONG_WAIT_S),
+				waited: merged.filter((pr) => (stepTimes(pr, now)[step] ?? 0) >= LONG_WAIT_S),
 			}
 		}
 	})

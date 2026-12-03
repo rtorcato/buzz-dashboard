@@ -1,6 +1,7 @@
 import { encrypt, getConversationKey } from 'nostr-tools/nip44'
 import { finalizeEvent, generateSecretKey, getPublicKey } from 'nostr-tools/pure'
 import { describe, expect, it, vi } from 'vitest'
+import { defined } from './test-helpers'
 
 vi.mock('server-only', () => ({}))
 
@@ -123,8 +124,8 @@ describe('turnRows', () => {
 			}),
 			'J'
 		)
-		expect(rows[0].model).toHaveLength(128)
-		expect(rows[0].channel).toHaveLength(128)
+		expect(defined(rows[0]).model).toHaveLength(128)
+		expect(defined(rows[0]).channel).toHaveLength(128)
 	})
 
 	it("skips unreliable deltas and anything that doesn't parse", () => {

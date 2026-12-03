@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { GitHubItem } from './github'
 import type { NostrEvent } from './relay'
+import { defined } from './test-helpers'
 
 vi.mock('server-only', () => ({}))
 
@@ -52,11 +53,11 @@ describe('githubRows', () => {
 			['acme/app#8:closed', 'pr_closed', 'acme-bot'],
 			['acme/app#3:claimed:1700000100', 'claimed', 'Shockwave'],
 		])
-		expect(rows[1].data).toMatchObject({
+		expect(defined(rows[1]).data).toMatchObject({
 			state: 'APPROVED',
 			author: 'acme-bot',
 		})
-		expect(rows[2].at).toEqual(new Date(1_700_000_500_000))
+		expect(defined(rows[2]).at).toEqual(new Date(1_700_000_500_000))
 	})
 })
 
@@ -95,7 +96,7 @@ describe('githubRows, labels and releases (#54)', () => {
 			['acme/app#7:label:removed:ai-ready:20', 'labelled', 'bot'],
 			['acme/app@v1.2.0:released', 'released', 'github-actions[bot]'],
 		])
-		expect(extra[1].data).toEqual({
+		expect(defined(extra[1]).data).toEqual({
 			number: 7,
 			label: 'ai-ready',
 			action: 'removed',

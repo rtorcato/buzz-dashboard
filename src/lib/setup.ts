@@ -35,7 +35,7 @@ export function setupOpen(
 	env: Record<string, string | undefined> = process.env,
 	saved = readSavedConfig()
 ): boolean {
-	if (saved.SETUP_DONE === '1') return false
+	if (saved['SETUP_DONE'] === '1') return false
 	return !RELAY_KEYS.every((k) => env[k])
 }
 
@@ -94,7 +94,9 @@ export function setupSessionLeft(
 	const s = g.__hiveSetup
 	const [body, sig] = (cookie ?? '').split('.')
 	if (!s || !body || !sig || !s.used || Number(body) !== s.expires) return 0
-	const want = Buffer.from(setupSession(s.expires).split('.')[1])
+	const wantSig = setupSession(s.expires).split('.')[1]
+	if (!wantSig) return 0
+	const want = Buffer.from(wantSig)
 	const got = Buffer.from(sig)
 	if (got.length !== want.length || !timingSafeEqual(got, want)) return 0
 	return Math.max(0, s.expires - now)

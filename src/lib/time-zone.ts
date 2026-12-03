@@ -57,13 +57,13 @@ export function zoneParts(at: number, timeZone: string): ZoneParts {
 	const p: Record<string, string> = {}
 	for (const { type, value } of f.formatToParts(at * 1000)) p[type] = value
 	return {
-		year: Number(p.year),
-		month: Number(p.month),
-		day: Number(p.day),
-		hour: Number(p.hour) % 24,
-		minute: Number(p.minute),
-		second: Number(p.second),
-		weekday: WEEKDAYS.indexOf(p.weekday),
+		year: Number(p['year']),
+		month: Number(p['month']),
+		day: Number(p['day']),
+		hour: Number(p['hour']) % 24,
+		minute: Number(p['minute']),
+		second: Number(p['second']),
+		weekday: WEEKDAYS.indexOf(p['weekday'] ?? ''),
 	}
 }
 

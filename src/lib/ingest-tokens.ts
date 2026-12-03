@@ -145,6 +145,8 @@ export async function rotatePlatformToken(hive: string, platform: string, linkHo
 		})
 		.returning()
 	clearCache()
+	// An upsert always returns the row it wrote.
+	if (!row) throw new Error(`Saving the ${platform} token returned no row`)
 	return { token, ...toPlatformToken(row) }
 }
 

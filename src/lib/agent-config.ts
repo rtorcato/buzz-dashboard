@@ -43,7 +43,8 @@ const tagValues = (e: ConfigEvent, name: string) =>
 /** The single value of a tag that appears once, else undefined. */
 export function tagOf(e: ConfigEvent, name: string): string | undefined {
 	const found = e.tags.filter((t) => t[0] === name)
-	return found.length === 1 && found[0].length === 2 ? found[0][1] : undefined
+	const only = found.length === 1 ? found[0] : undefined
+	return only?.length === 2 ? only[1] : undefined
 }
 
 /** RFC 4122 UUIDv5 of `name` in `namespace` (Desktop's `uuidv5`). */
@@ -54,8 +55,9 @@ export async function uuidv5(namespace: string, name: string): Promise<string> {
 	)
 	const input = new Uint8Array([...ns, ...new TextEncoder().encode(name)])
 	const hash = new Uint8Array(await crypto.subtle.digest('SHA-1', input))
-	hash[6] = (hash[6] & 0x0f) | 0x50
-	hash[8] = (hash[8] & 0x3f) | 0x80
+	// SHA-1 digests are 20 bytes, so bytes 6 and 8 always exist.
+	hash[6] = ((hash[6] ?? 0) & 0x0f) | 0x50
+	hash[8] = ((hash[8] ?? 0) & 0x3f) | 0x80
 	const hex = [...hash.slice(0, 16)].map((b) => b.toString(16).padStart(2, '0')).join('')
 	return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
 }
@@ -169,10 +171,12 @@ export function artifactProblem(
 	if (!body || typeof body !== 'object' || Array.isArray(body))
 		return 'Artifact content is not an object'
 	const value = body as Record<string, unknown>
-	if (value.version !== 1) return 'Unknown artifact version'
+	if (value['version'] !== 1) return 'Unknown artifact version'
 	if (expected.type === INSTRUCTIONS_TYPE)
-		return typeof value.text === 'string' ? null : 'Instructions text missing'
-	return value.settings && typeof value.settings === 'object' && !Array.isArray(value.settings)
+		return typeof value['text'] === 'string' ? null : 'Instructions text missing'
+	return value['settings'] &&
+		typeof value['settings'] === 'object' &&
+		!Array.isArray(value['settings'])
 		? null
 		: 'Settings missing'
 }
@@ -195,10 +199,10 @@ export function readSettings(e: ConfigEvent): AgentSettingsValues {
 	}
 	return {
 		agentType: str(body.agentType),
-		model: str(body.settings.model),
-		provider: str(body.settings.provider),
-		effort: str(body.settings.effort),
-		scope: str(body.settings.scope),
+		model: str(body.settings['model']),
+		provider: str(body.settings['provider']),
+		effort: str(body.settings['effort']),
+		scope: str(body.settings['scope']),
 	}
 }
 

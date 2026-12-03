@@ -131,7 +131,7 @@ export function CommandPalette({ items }: { items: PaletteItem[] }) {
 					>
 						{results.map((item, i) => {
 							const Icon = GROUP_ICON[item.group]
-							const first = i === 0 || results[i - 1].group !== item.group
+							const first = i === 0 || results[i - 1]?.group !== item.group
 							return (
 								<Fragment key={`${item.group}:${item.href}:${item.label}`}>
 									{first && (

@@ -82,7 +82,7 @@ export default async function HealthPage({ searchParams }: PageProps<'/health'>)
 	// Health lives in the history store (#39); without it the view isn't there.
 	if (!historyEnabled()) notFound()
 	const params = await searchParams
-	const range: Range = ownKey(HEALTH_RANGES, one(params.range), DEFAULT_HEALTH_RANGE)
+	const range: Range = ownKey(HEALTH_RANGES, one(params['range']), DEFAULT_HEALTH_RANGE)
 	const rangeH = HEALTH_RANGES[range]
 	const now = Math.floor(Date.now() / 1000)
 
@@ -144,7 +144,7 @@ export default async function HealthPage({ searchParams }: PageProps<'/health'>)
 		{ attempts: 0, errors: 0 }
 	)
 	const sick = agents.find((a) => a.status === 'failing')
-	const showAll = one(params.agents) === 'all'
+	const showAll = one(params['agents']) === 'all'
 
 	return (
 		<div className="space-y-6">

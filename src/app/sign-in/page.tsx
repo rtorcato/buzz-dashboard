@@ -8,7 +8,7 @@ import { authMode, getOwner, safeNext } from '@/lib/auth'
 // come with the roles work.
 
 export default async function SignInPage({ searchParams }: PageProps<'/sign-in'>) {
-	const next = safeNext((await searchParams).next)
+	const next = safeNext((await searchParams)['next'])
 	if (await getOwner()) redirect(next)
 	const mode = authMode()
 

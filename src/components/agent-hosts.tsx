@@ -22,7 +22,7 @@ export function driftLabel(kinds: AgentHosts['kinds']) {
 	)
 	if (parts.length === 0) return ''
 	const text = parts.join(' and ')
-	return `${text[0].toUpperCase()}${text.slice(1)} ${parts.length > 1 ? 'differ' : 'differs'}`
+	return `${text.charAt(0).toUpperCase()}${text.slice(1)} ${parts.length > 1 ? 'differ' : 'differs'}`
 }
 
 /** The host an agent shows on its card: where it runs, else any online host. */

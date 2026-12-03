@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { decodeApiEvents, decodeCostPoints, UNATTRIBUTED } from './otlp'
+import { defined } from './test-helpers'
 
 // A tiny protobuf writer, just enough to build OTLP requests.
 const varint = (n: number | bigint) => {
@@ -93,8 +94,8 @@ describe('decodeCostPoints', () => {
 				]),
 			])
 		)
-		expect(a.series).not.toBe(b.series)
-		expect(a.series).toBe(c.series)
+		expect(defined(a).series).not.toBe(defined(b).series)
+		expect(defined(a).series).toBe(defined(c).series)
 	})
 
 	it('skips cumulative sums, which would count spend twice', () => {
@@ -108,7 +109,9 @@ describe('decodeCostPoints', () => {
 	})
 
 	it('names a report without an agent attribute Unattributed', () => {
-		const [p] = decodeCostPoints(request({}, [metric('claude_code.cost.usage', [point(1, {})])]))
+		const p = defined(
+			decodeCostPoints(request({}, [metric('claude_code.cost.usage', [point(1, {})])]))[0]
+		)
 		expect(p.agent).toBe(UNATTRIBUTED)
 	})
 
@@ -199,19 +202,21 @@ describe('decodeApiEvents', () => {
 
 	it('gives a retried record the same id, and a different one a new id', () => {
 		const rec = log({ 'event.name': 'api_request', 'event.sequence': '1' })
-		const [a] = decodeApiEvents(logs({ agent: 'Gale' }, [rec]))
-		const [b] = decodeApiEvents(logs({ agent: 'Gale' }, [rec]))
-		const [c] = decodeApiEvents(
-			logs({ agent: 'Gale' }, [log({ 'event.name': 'api_request', 'event.sequence': '2' })])
+		const a = defined(decodeApiEvents(logs({ agent: 'Gale' }, [rec]))[0])
+		const b = defined(decodeApiEvents(logs({ agent: 'Gale' }, [rec]))[0])
+		const c = defined(
+			decodeApiEvents(
+				logs({ agent: 'Gale' }, [log({ 'event.name': 'api_request', 'event.sequence': '2' })])
+			)[0]
 		)
-		const [d] = decodeApiEvents(logs({ agent: 'Fern' }, [rec]))
+		const d = defined(decodeApiEvents(logs({ agent: 'Fern' }, [rec]))[0])
 		expect(a.id).toBe(b.id)
 		expect(a.id).not.toBe(c.id)
 		expect(a.id).not.toBe(d.id)
 	})
 
 	it('names a record without an agent attribute Unattributed', () => {
-		const [e] = decodeApiEvents(logs({}, [log({ 'event.name': 'api_request' })]))
+		const e = defined(decodeApiEvents(logs({}, [log({ 'event.name': 'api_request' })]))[0])
 		expect(e.agent).toBe(UNATTRIBUTED)
 	})
 

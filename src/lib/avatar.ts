@@ -59,7 +59,7 @@ export async function fetchAvatar(
 		redirect: 'error',
 	})
 	if (!res.ok) throw new Error(`relay media answered ${res.status}`)
-	const type = res.headers.get('content-type')?.split(';')[0].trim() ?? ''
+	const type = res.headers.get('content-type')?.split(';')[0]?.trim() ?? ''
 	if (!TYPES.includes(type)) return null
 	const body = await res.arrayBuffer()
 	if (body.byteLength > MAX_BYTES) return null

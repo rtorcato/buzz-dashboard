@@ -11,7 +11,7 @@ import { envList, loadGitHub } from '@/lib/github'
 import { SLOT_S, SOURCE_KINDS } from '@/lib/health'
 import { healthSource } from '@/lib/health-data'
 import { healthBuckets } from '@/lib/history'
-import { dayStarts, getActivity, loadHive } from '@/lib/hive'
+import { dayStarts, getActivity, loadHive, windowStart } from '@/lib/hive'
 import { turnSeries } from '@/lib/overview'
 import { relaySelf } from '@/lib/relay-info'
 import { loadHostFeeds, loadStatusFeed } from '@/lib/status-feed'
@@ -48,7 +48,10 @@ export default async function AgentPage({ params }: Props) {
 	const agent = found.agent
 	const days = dayStarts(new Date(now * 1000), 30)
 	const turns = source
-		? await healthBuckets(new Date((days[0] - SLOT_S) * 1000), SOURCE_KINDS[source])
+		? await healthBuckets(
+				new Date((windowStart(new Date(now * 1000), 30) - SLOT_S) * 1000),
+				SOURCE_KINDS[source]
+			)
 				.then((b) =>
 					turnSeries(
 						b.filter((x) => x.agent === agent.name),
@@ -64,14 +67,18 @@ export default async function AgentPage({ params }: Props) {
 	// relay's origin and own key; neither is a secret.
 	// Only the owner (the first key in BUZZ_OWNER_PUBKEY) can edit (#195); the
 	// models any agent on this hive runs are the Model choices.
-	const target = owner
-		? await configTarget(agent.pubkeys[0], {
-				owner: authMode() === 'nostr' ? (ownerPubkeys()[0] ?? null) : null,
-				models: [
-					...new Set(Object.values(feed?.runtime ?? {}).flatMap((r) => (r.model ? [r.model] : []))),
-				],
-			})
-		: null
+	const [agentPubkey] = agent.pubkeys
+	const target =
+		owner && agentPubkey
+			? await configTarget(agentPubkey, {
+					owner: authMode() === 'nostr' ? (ownerPubkeys()[0] ?? null) : null,
+					models: [
+						...new Set(
+							Object.values(feed?.runtime ?? {}).flatMap((r) => (r.model ? [r.model] : []))
+						),
+					],
+				})
+			: null
 	// The same @Name attribution as Pipeline, newest first.
 	const prs: AgentPr[] = (github?.prs ?? [])
 		.filter((p) => p.isPr && p.agent === agent.name)
