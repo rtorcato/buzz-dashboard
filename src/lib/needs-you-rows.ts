@@ -7,7 +7,14 @@ export type View = (typeof VIEWS)[number]
 
 // The things that need the owner. A deployment whose merge bot handles
 // merge-ready hides that row with NEEDS_YOU_EXCLUDE_LABELS=merge-ready.
-export type NeedsYouKind = 'release' | 'ci' | 'blocked' | 'merge' | 'paused' | 'failing'
+export type NeedsYouKind =
+	| 'release'
+	| 'ci'
+	| 'blocked'
+	| 'merge'
+	| 'paused'
+	| 'failing'
+	| 'multihost'
 
 export const KIND_VIEW: Record<NeedsYouKind, View> = {
 	release: 'releases',
@@ -17,6 +24,8 @@ export const KIND_VIEW: Record<NeedsYouKind, View> = {
 	// Usage has no tab of its own.
 	paused: 'agents',
 	failing: 'health',
+	// An agent running on two hosts replies twice (#86).
+	multihost: 'agents',
 }
 
 /**

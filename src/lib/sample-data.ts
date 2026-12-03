@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import type { HostFeed } from './agent-drift'
 import type { ChannelMap, ChannelMember, ChannelRow } from './channels'
 import type { Hive } from './hive'
 import type { Job, JobsFeed, RunDot } from './jobs-parse'
@@ -232,6 +233,54 @@ export function sampleFeed(): StatusFeed {
 			sevenDPauseAt: 95,
 		},
 	}
+}
+
+// Two hosts for the drift screenshots (#86): Atlas runs on both, Briar's prompt
+// and Fern's model differ, and Cobalt matches on both with one copy stopped.
+export function sampleHostFeeds(): HostFeed[] {
+	const base = sampleFeed()
+	const cfg = (model: string, prompt: string) => ({
+		runtime: 'claude',
+		model,
+		respondTo: 'owner',
+		promptHash: prompt,
+	})
+	const on = (host: string, entries: [string, Runtime['state'], string, string][]): HostFeed => ({
+		stale: false,
+		feed: {
+			...base,
+			host,
+			publishedAt: nowS() - 40,
+			runtime: Object.fromEntries(
+				entries.map(([name, state, model, prompt]) => [
+					fakeKey(name),
+					{
+						...base.runtime[fakeKey(name)],
+						state,
+						model,
+						config: cfg(model, prompt),
+					},
+				])
+			),
+		},
+	})
+	const m = 'claude-sonnet-5-5'
+	return [
+		on('mac-studio', [
+			['Atlas', 'running', m, '19c2e0b4'],
+			['Briar', 'running', m, 'a3f9c214'],
+			['Cobalt', 'running', m, '5d71aa03'],
+			['Dune', 'stopped', m, 'c80b3e77'],
+			['Ember', 'running', m, '42e6d9f1'],
+			['Fern', 'running', m, '9be04c35'],
+		]),
+		on('mac-mini', [
+			['Atlas', 'running', m, '19c2e0b4'],
+			['Briar', 'stopped', m, '7be0d44a'],
+			['Cobalt', 'stopped', m, '5d71aa03'],
+			['Fern', 'stopped', 'claude-opus-5-5', '9be04c35'],
+		]),
+	]
 }
 
 export const sampleMergeRow = (): NeedsYouRow => ({

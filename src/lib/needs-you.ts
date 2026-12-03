@@ -1,6 +1,7 @@
 import { connection } from 'next/server'
 import { cache } from 'react'
 import { formatAge } from './age'
+import { agentHosts, multiHostRows } from './agent-drift'
 import { runtimeFor } from './agents'
 import { type GitHub, loadGitHub } from './github'
 import {
@@ -24,7 +25,7 @@ import {
 } from './needs-you-rows'
 import { loadReleases, type Releases } from './releases'
 import { sampleMergeRow, sampleMode } from './sample-data'
-import { loadStatusFeed, type StatusFeed } from './status-feed'
+import { loadHostFeeds, loadStatusFeed, type StatusFeed } from './status-feed'
 import { trippedDetail, usageState } from './usage'
 
 export {
@@ -332,6 +333,16 @@ export function staleAge(iso: string, now = Date.now()): string {
 	return `${h} h ago`
 }
 
+/** An agent running on two hosts replies twice (#86). Never fails the card. */
+async function hostRows(hive: Hive) {
+	try {
+		return multiHostRows(agentHosts(hive.agents, await loadHostFeeds()))
+	} catch (err) {
+		console.error('Needs you, hosts:', err)
+		return []
+	}
+}
+
 // cache: the layout and the Timeline both read it in one request.
 export const getNeedsYou = cache(async (): Promise<NeedsYou> => {
 	// Render per request so the data is never baked in at build time.
@@ -339,9 +350,10 @@ export const getNeedsYou = cache(async (): Promise<NeedsYou> => {
 	if (sampleMode()) {
 		const { feed } = await loadStatusFeed()
 		const paused = pausedRow(feed, Date.now() / 1000)
+		const { hive } = await loadHive()
 		return {
 			connected: false,
-			rows: [...(paused ? [paused] : []), sampleMergeRow()],
+			rows: [...(paused ? [paused] : []), ...(hive ? await hostRows(hive) : []), sampleMergeRow()],
 			headsUp: [],
 			failures: [],
 			updatedAt: new Date().toISOString(),
@@ -378,6 +390,7 @@ export const getNeedsYou = cache(async (): Promise<NeedsYou> => {
 	const { feed } = await loadStatusFeed()
 	const paused = pausedRow(feed, Date.now() / 1000)
 	if (paused) rows.push(paused)
+	if (hive) rows.push(...(await hostRows(hive)))
 	const excluded = excludedLabels(process.env.NEEDS_YOU_EXCLUDE_LABELS)
 	const reads = githubReads(excluded)
 	const token = Boolean(process.env.GITHUB_TOKEN)

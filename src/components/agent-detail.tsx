@@ -20,6 +20,7 @@ import {
 	UnsavedBar,
 } from '@/components/agent-config-edit'
 import { AgentConfigHistory } from '@/components/agent-config-history'
+import { DriftChip, HostsTable, hasDrift } from '@/components/agent-hosts'
 import { AgentMessages } from '@/components/agent-messages'
 import { EditProfile } from '@/components/agent-profile'
 import { AgentSettings } from '@/components/agent-settings'
@@ -38,6 +39,7 @@ import {
 import { Card } from '@/components/ui/card'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { formatAge } from '@/lib/age'
+import type { AgentHosts } from '@/lib/agent-drift'
 import { agentSlug, agentStatus, type DayGroup, morphName } from '@/lib/agents'
 import { formatDuration, median } from '@/lib/flow'
 import type { Agent } from '@/lib/hive'
@@ -61,6 +63,7 @@ export function AgentDetail({
 	agent: a,
 	now,
 	runtime,
+	hosts,
 	feed,
 	groups,
 	activity,
@@ -74,6 +77,8 @@ export function AgentDetail({
 	agent: Agent
 	now: number
 	runtime?: Runtime
+	/** The hosts that report this agent and how they differ (#86). */
+	hosts?: AgentHosts
 	feed: FeedInfo
 	/** The agent's messages by day, formatted on the server. */
 	groups: DayGroup[]
@@ -244,6 +249,26 @@ export function AgentDetail({
           `order` can interleave them: claims first, then runtime and PRs. */}
 			<div className="flex flex-col gap-4 xl:grid xl:grid-cols-3 xl:items-start">
 				<div className="contents xl:col-span-2 xl:flex xl:flex-col xl:gap-4">
+					{hosts && hosts.hosts.length > 1 && (
+						<Section
+							id="hosts"
+							title="Hosts"
+							className="order-1 scroll-mt-4 xl:order-none"
+							action={
+								hasDrift(hosts) && (
+									<span className="shrink-0">
+										<DriftChip hosts={hosts} />
+									</span>
+								)
+							}
+						>
+							<HostsTable hosts={hosts} now={now} full />
+							<p className="text-xs text-muted-foreground">
+								The prompt text never leaves the host, so the dashboard can only say <i>that</i> it
+								differs. A host whose file has gone stale is offline, not drifted.
+							</p>
+						</Section>
+					)}
 					<Section title="Open claims" className="order-1 xl:order-none">
 						<NotRead what="Claims" />
 					</Section>
@@ -299,12 +324,14 @@ export function AgentDetail({
 }
 
 function Section({
+	id,
 	title,
 	note,
 	action,
 	className = '',
 	children,
 }: {
+	id?: string
 	title: string
 	note?: string
 	action?: ReactNode
@@ -312,7 +339,7 @@ function Section({
 	children: ReactNode
 }) {
 	return (
-		<Card className={`gap-4 p-5 ${className}`}>
+		<Card id={id} className={`gap-4 p-5 ${className}`}>
 			<div className="flex items-center justify-between gap-3">
 				<div>
 					<h2 className="font-semibold">{title}</h2>

@@ -6,14 +6,16 @@ import {
 	CircleHelp,
 	ClockAlert,
 	EyeOff,
+	GitFork,
 	type LucideIcon,
 	MessageSquare,
 	Moon,
 	PowerOff,
-	Zap,
+	Server,
 } from 'lucide-react'
 import Link from 'next/link'
 import { type ReactNode, useState, ViewTransition } from 'react'
+import { DriftChip, DriftStrip, HostChip, hasDrift, primaryHost } from '@/components/agent-hosts'
 import { AnimatedNumber } from '@/components/motion-primitives/animated-number'
 import { Card } from '@/components/ui/card'
 import {
@@ -24,6 +26,7 @@ import {
 	SelectValue,
 } from '@/components/ui/select'
 import { formatAge } from '@/lib/age'
+import type { AgentHosts, HostSummary } from '@/lib/agent-drift'
 import {
 	type AgentStatus,
 	agentSlug,
@@ -37,7 +40,7 @@ import {
 	sortAgents,
 } from '@/lib/agents'
 import type { Agent } from '@/lib/hive'
-import { quietLabel, useSettings } from '@/lib/settings'
+import { useSettings } from '@/lib/settings'
 import type { Runtime } from '@/lib/status-feed'
 
 const STATUS: Record<AgentStatus, { label: string; icon: LucideIcon; tone: string }> = {
@@ -68,7 +71,7 @@ const STATUS: Record<AgentStatus, { label: string; icon: LucideIcon; tone: strin
 	},
 }
 
-const FILTERS = ['all', 'active', 'quiet', 'stopped'] as const
+const FILTERS = ['all', 'active', 'quiet', 'drift', 'stopped'] as const
 type Filter = (typeof FILTERS)[number]
 
 const capitalize = (s: string) => s[0].toUpperCase() + s.slice(1)
@@ -83,6 +86,8 @@ export function AgentsView({
 	agents,
 	now,
 	runtimes,
+	hosts = {},
+	hostSummary = [],
 	feed,
 	elsewhere = {},
 	alsoIn = {},
@@ -90,6 +95,10 @@ export function AgentsView({
 	agents: Agent[]
 	now: number
 	runtimes: Runtimes
+	/** Per agent name, the hosts that report it and how they differ (#86). */
+	hosts?: Record<string, AgentHosts>
+	/** Each publishing host and how many agents it reports. */
+	hostSummary?: HostSummary[]
 	feed: FeedInfo
 	/** Unreadable channels by agent name (#168), newest first. */
 	elsewhere?: Elsewhere
@@ -104,6 +113,9 @@ export function AgentsView({
 	const sort = sortPick ?? settings.agentSort
 	const quietAfterS = settings.quietAfterMinutes * 60
 	const stats = agentStats(agents, now, runtimes, quietAfterS, elsewhere)
+	const drifting = agents.filter((a) => hasDrift(hosts[a.name])).map((a) => a.name)
+	// The host chip shows once two or more hosts publish.
+	const manyHosts = hostSummary.length > 1
 	// Hidden agents leave this view but still count in the stats and Needs you.
 	// Pinned ones go first, keeping the sort order within each group.
 	const sorted = sortAgents(agents, sort, now, runtimes, quietAfterS, elsewhere).filter(
@@ -115,7 +127,12 @@ export function AgentsView({
 	].filter((a) => {
 		const status = agentStatus(a, now, runtimes[a.name], quietAfterS, elsewhere[a.name])
 		// Active elsewhere is a kind of active: the agent is working, unseen.
-		return filter === 'all' || status === filter || (filter === 'active' && status === 'elsewhere')
+		return (
+			filter === 'all' ||
+			(filter === 'drift' && hasDrift(hosts[a.name])) ||
+			status === filter ||
+			(filter === 'active' && status === 'elsewhere')
+		)
 	})
 	const sortItems = Object.entries(SORTS).map(([value, label]) => ({
 		value,
@@ -147,26 +164,36 @@ export function AgentsView({
 					}
 				/>
 				<Stat
-					label="Active now"
-					icon={Zap}
+					label="Hosts"
+					icon={Server}
 					value={
-						<>
-							{stats.active}
-							<span className="text-lg text-muted-foreground"> / {agents.length}</span>
-						</>
+						hostSummary.length ? (
+							hostSummary.length
+						) : (
+							<span className="text-muted-foreground">–</span>
+						)
 					}
-					sub="Posted in the last 15 min"
+					sub={
+						hostSummary.length
+							? hostSummary
+									.map((h) => (h.offline ? `${h.host} offline` : `${h.host} ${h.agents}`))
+									.join(' · ')
+							: 'Host not reported'
+					}
+					mono
 				/>
 				<Stat
-					label={`Quiet > ${quietLabel(settings.quietAfterMinutes)}`}
-					icon={ClockAlert}
-					warn={stats.quiet.length > 0}
-					value={stats.quiet.length}
+					label="Config drift"
+					icon={GitFork}
+					warn={drifting.length > 0}
+					value={hostSummary.length ? drifting.length : '–'}
 					sub={
-						stats.quiet.length === 0
-							? 'Everyone posted recently'
-							: stats.quiet.slice(0, 2).join(' · ') +
-								(stats.quiet.length > 2 ? ` +${stats.quiet.length - 2}` : '')
+						!hostSummary.length
+							? 'Host not reported'
+							: drifting.length === 0
+								? 'Hosts agree'
+								: drifting.slice(0, 3).join(' · ') +
+									(drifting.length > 3 ? ` +${drifting.length - 3}` : '')
 					}
 				/>
 				<Stat
@@ -225,6 +252,8 @@ export function AgentsView({
 							now={now}
 							runtime={runtimes[a.name]}
 							feed={feed}
+							hosts={hosts[a.name]}
+							manyHosts={manyHosts}
 							quietAfterS={quietAfterS}
 							unreadable={elsewhere[a.name] ?? []}
 							alsoIn={alsoIn[a.name]}
@@ -242,12 +271,15 @@ export function Stat({
 	value,
 	sub,
 	warn = false,
+	mono = false,
 }: {
 	label: string
 	icon: LucideIcon
 	value: ReactNode
 	sub: string
 	warn?: boolean
+	/** Hostnames in the sub line. */
+	mono?: boolean
 }) {
 	return (
 		<Card className="gap-0 p-5">
@@ -260,7 +292,9 @@ export function Stat({
 			>
 				{value}
 			</div>
-			<p className="mt-1 truncate text-xs text-muted-foreground">{sub}</p>
+			<p className={`mt-1 truncate text-xs text-muted-foreground ${mono ? 'font-mono' : ''}`}>
+				{sub}
+			</p>
 		</Card>
 	)
 }
@@ -270,6 +304,8 @@ function AgentCard({
 	now,
 	runtime,
 	feed,
+	hosts,
+	manyHosts,
 	quietAfterS,
 	unreadable,
 	alsoIn,
@@ -278,6 +314,8 @@ function AgentCard({
 	now: number
 	runtime?: Runtime
 	feed: FeedInfo
+	hosts?: AgentHosts
+	manyHosts: boolean
 	quietAfterS: number
 	unreadable: string[]
 	alsoIn?: string[]
@@ -285,14 +323,17 @@ function AgentCard({
 	const status = agentStatus(a, now, runtime, quietAfterS, unreadable)
 	const ago = a.lastSeenAt ? formatAge((now - a.lastSeenAt) * 1000) : null
 	const quiet = status === 'quiet'
+	const drift = hasDrift(hosts)
+	const multi = hosts?.kinds.includes('multi-host') ?? false
+	const host = manyHosts ? primaryHost(hosts) : null
 
 	return (
 		<Link
-			href={`/agents/${agentSlug(a.name)}`}
+			href={`/agents/${agentSlug(a.name)}${drift ? '#hosts' : ''}`}
 			className="group min-w-0 rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
 		>
 			<Card
-				className={`h-full gap-0 p-5 transition duration-150 group-hover:-translate-y-0.5 group-hover:border-foreground/20 motion-reduce:transform-none ${quiet ? 'ring-1 ring-warning/40' : ''} ${status === 'stopped' ? 'opacity-80' : ''}`}
+				className={`h-full gap-0 p-5 transition duration-150 group-hover:-translate-y-0.5 group-hover:border-foreground/20 motion-reduce:transform-none ${multi ? 'ring-1 ring-destructive/40' : drift ? 'ring-1 ring-warning/40' : quiet ? 'ring-1 ring-warning/40' : ''} ${status === 'stopped' ? 'opacity-80' : ''}`}
 			>
 				<div className="flex items-center gap-3">
 					<Morph name={morphName('avatar', agentSlug(a.name))}>
@@ -302,11 +343,19 @@ function AgentCard({
 						<Morph name={morphName('name', agentSlug(a.name))}>
 							<p className="truncate font-semibold">{a.name}</p>
 						</Morph>
-						{a.role && <p className="truncate text-sm text-muted-foreground">{a.role}</p>}
+						{(a.role || host || drift) && (
+							<p className="flex items-center gap-1.5 text-sm text-muted-foreground">
+								{a.role && <span className="truncate">{a.role}</span>}
+								{manyHosts &&
+									hosts &&
+									(drift ? <DriftChip hosts={hosts} /> : host && <HostChip host={host} />)}
+							</p>
+						)}
 					</div>
 					<StatusBadge status={status} quietFor={quiet ? ago : null} />
 				</div>
 				<RuntimeRow runtime={runtime} now={now} feed={feed} lastSeenAt={a.lastSeenAt} />
+				{hosts && drift && <DriftStrip hosts={hosts} now={now} />}
 				{status === 'elsewhere' ? (
 					<div className="mt-3 rounded-md bg-muted/60 px-3 py-2">
 						<p className="text-sm">Active in a channel this dashboard can&apos;t read.</p>

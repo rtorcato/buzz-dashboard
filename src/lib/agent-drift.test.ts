@@ -3,7 +3,9 @@ import { describe, expect, it, vi } from 'vitest'
 vi.mock('server-only', () => ({}))
 
 const { parseStatusFeed } = await import('./status-feed')
-const { detectDrift } = await import('./agent-drift')
+const { agentHosts, detectDrift, driftKinds, hostsFor, multiHostRows } = await import(
+	'./agent-drift'
+)
 
 const feed = (host: string, state: string, model: string, prompt_hash: string) =>
 	parseStatusFeed({
@@ -62,5 +64,71 @@ describe('detectDrift', () => {
 		expect(
 			detectDrift([feed('m4', 'running', 'a', 'h1'), feed('m1', 'stopped', 'a', 'h1')])
 		).toEqual([])
+	})
+})
+
+describe('offline hosts', () => {
+	const hf = (f: ReturnType<typeof feed>, stale = false) => ({
+		feed: f,
+		stale,
+	})
+	it('a stale host file is offline, not drifted', () => {
+		const hosts = hostsFor(
+			[hf(feed('m4', 'running', 'a', 'h1')), hf(feed('m1', 'running', 'b', 'h2'), true)],
+			['abc']
+		)
+		expect(hosts.map((h) => h.offline)).toEqual([true, false])
+		expect(driftKinds(hosts)).toEqual([])
+	})
+})
+
+describe('multiHostRows', () => {
+	const agents = [{ name: 'Atlas', pubkeys: ['abc'] }]
+	it('makes one row for an agent running on two hosts', () => {
+		const rows = multiHostRows(
+			agentHosts(agents, [
+				{ feed: feed('m4', 'running', 'a', 'h1'), stale: false },
+				{ feed: feed('m1', 'running', 'a', 'h1'), stale: false },
+			])
+		)
+		expect(rows).toHaveLength(1)
+		expect(rows[0].title).toBe('Atlas is running on 2 hosts')
+		expect(rows[0].detail).toContain('m1 and m4')
+	})
+	it('leaves prompt and model drift off Needs you', () => {
+		expect(
+			multiHostRows(
+				agentHosts(agents, [
+					{ feed: feed('m4', 'running', 'a', 'h1'), stale: false },
+					{ feed: feed('m1', 'stopped', 'b', 'h2'), stale: false },
+				])
+			)
+		).toEqual([])
+	})
+	it('skips an offline second host', () => {
+		expect(
+			multiHostRows(
+				agentHosts(agents, [
+					{ feed: feed('m4', 'running', 'a', 'h1'), stale: false },
+					{ feed: feed('m1', 'running', 'a', 'h1'), stale: true },
+				])
+			)
+		).toEqual([])
+	})
+})
+
+describe('multiHostRows offline', () => {
+	it('counts only online running hosts', () => {
+		const rows = multiHostRows(
+			agentHosts(
+				[{ name: 'Atlas', pubkeys: ['abc'] }],
+				[
+					{ feed: feed('a', 'running', 'x', 'h'), stale: false },
+					{ feed: feed('b', 'running', 'x', 'h'), stale: false },
+					{ feed: feed('c', 'running', 'x', 'h'), stale: true },
+				]
+			)
+		)
+		expect(rows[0].title).toBe('Atlas is running on 2 hosts')
 	})
 })
