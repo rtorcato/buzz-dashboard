@@ -1,5 +1,5 @@
-import { LoadingCard } from "@/components/states";
+import { LoadingCard } from '@/components/states'
 
 export default function Loading() {
-  return <LoadingCard />;
+	return <LoadingCard />
 }
