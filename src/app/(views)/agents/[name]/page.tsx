@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import { notFound, redirect } from 'next/navigation'
 import type { RelayConfigTarget } from '@/components/agent-config-edit'
 import { AgentDetail, type AgentPr } from '@/components/agent-detail'
+import { agentHosts } from '@/lib/agent-drift'
 import { byDay, findAgent, runtimeFor } from '@/lib/agents'
 import { authMode, getOwner, ownerPubkeys } from '@/lib/auth'
 import { relayHttpBase } from '@/lib/buzz-dm'
@@ -13,7 +14,7 @@ import { healthBuckets } from '@/lib/history'
 import { dayStarts, getActivity, loadHive } from '@/lib/hive'
 import { turnSeries } from '@/lib/overview'
 import { relaySelf } from '@/lib/relay-info'
-import { loadStatusFeed } from '@/lib/status-feed'
+import { loadHostFeeds, loadStatusFeed } from '@/lib/status-feed'
 
 type Props = { params: Promise<{ name: string }> }
 
@@ -28,9 +29,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function AgentPage({ params }: Props) {
 	const { name } = await params
-	const [{ hive }, { feed, stale }, owner, { github }, source] = await Promise.all([
+	const [{ hive }, { feed, stale }, hostFeeds, owner, { github }, source] = await Promise.all([
 		loadHive(),
 		loadStatusFeed(),
+		loadHostFeeds().catch(() => []),
 		getOwner(),
 		loadGitHub(),
 		healthSource().catch(() => null),
@@ -93,6 +95,7 @@ export default async function AgentPage({ params }: Props) {
 			groups={byDay(found.agent, now)}
 			activity={activity}
 			runtime={feed ? runtimeFor(found.agent, feed.runtime) : undefined}
+			hosts={agentHosts([found.agent], hostFeeds)[found.agent.name]}
 			feed={feed && { publishedAt: feed.publishedAt, stale }}
 			owners={envList('GITHUB_OWNERS')}
 			// Agent settings are admins-only; the owner is the first admin until

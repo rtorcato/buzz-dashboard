@@ -53,7 +53,7 @@ export const visibleViews = (history: boolean) => VIEWS.filter((v) => history ||
 // Counts are solid --primary pills, or solid --destructive when they are
 // failures: an agent failing turns or red CI. A release waiting, a blocked
 // issue or a merge-ready PR is waiting on you, not a failure.
-const FAILURE_KINDS: ReadonlySet<NeedsYouKind> = new Set(['failing', 'ci'])
+const FAILURE_KINDS: ReadonlySet<NeedsYouKind> = new Set(['failing', 'ci', 'multihost'])
 
 /** The views whose count includes at least one failure. */
 export function failingViews(

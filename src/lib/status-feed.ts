@@ -1,11 +1,11 @@
 import 'server-only'
 
-import { fetchWithTimeout, HttpError } from '@rtorcato/js-common/fetch'
+import { fetchText, fetchWithTimeout, HttpError } from '@rtorcato/js-common/fetch'
 import { connection } from 'next/server'
 import { cache } from 'react'
-
-import { type MediaEnv, r2Client, r2Url, readMediaEnv } from './media'
-import { sampleFeed, sampleMode } from './sample-data'
+import type { HostFeed } from './agent-drift'
+import { type MediaEnv, parseListing, r2Client, r2Url, readMediaEnv } from './media'
+import { sampleFeed, sampleHostFeeds, sampleMode } from './sample-data'
 
 // The status feed (DESIGN.md → "Status feed"): `hive/status.json` in the media
 // bucket, written every 5 minutes by a script on the operator's Mac. Read with
@@ -60,6 +60,8 @@ export type StatusFeed = {
 export type FeedResult = { feed: StatusFeed | null; stale: boolean }
 
 export const FEED_KEY = 'hive/status.json'
+/** One file per host (#86): `hive/status/<host>.json`. */
+export const HOST_FEED_PREFIX = 'hive/status/'
 export const FEED_STALE_AFTER_S = 10 * 60
 
 const secs = (v: unknown) => (typeof v === 'string' ? Math.floor(Date.parse(v) / 1000) : Number.NaN)
@@ -157,9 +159,83 @@ export async function readStatusFeed(): Promise<FeedResult> {
 		return { feed: last, stale: last ? isStale(last, now) : false }
 	} catch (err) {
 		if (err instanceof HttpError && err.status === 404) {
-			last = null
-			return { feed: null, stale: false }
+			// No legacy file: a deployment that publishes per host reads the
+			// freshest host file here.
+			const fresh = (await readHostFeeds()).toSorted(
+				(a, b) => b.feed.publishedAt - a.feed.publishedAt
+			)[0]
+			last = fresh?.feed ?? null
+			return { feed: last, stale: fresh?.stale ?? false }
 		}
 		return { feed: last, stale: last !== null }
 	}
+}
+
+const hostOf = (key: string) => key.slice(HOST_FEED_PREFIX.length, -'.json'.length)
+
+/** A host file that won't read is an offline host, not a missing one. */
+const unreadable = (key: string): HostFeed => ({
+	stale: true,
+	feed: { publishedAt: 0, host: hostOf(key), runtime: {}, usage: null },
+})
+
+/** Every host's feed, for the drift views (#86). */
+export const loadHostFeeds = cache(async (): Promise<HostFeed[]> => {
+	await connection()
+	if (sampleMode()) return sampleHostFeeds()
+	return readHostFeeds()
+})
+
+// Last good host feeds, so a failed list or read still shows the hosts.
+let lastHosts: HostFeed[] = []
+
+/**
+ * Each `hive/status/<host>.json`, parsed. A host with no `host` field takes
+ * its file name. A stale file marks the host offline. A missing prefix or R2
+ * env is no hosts; a failed list keeps the last answer.
+ */
+export async function readHostFeeds(): Promise<HostFeed[]> {
+	let env: MediaEnv
+	try {
+		env = readMediaEnv()
+	} catch {
+		return []
+	}
+	try {
+		const client = r2Client(env)
+		const list = r2Url(env)
+		list.searchParams.set('list-type', '2')
+		list.searchParams.set('prefix', HOST_FEED_PREFIX)
+		const signedList = await client.sign(list)
+		const { objects } = parseListing(
+			await fetchText(signedList.url, {
+				headers: signedList.headers,
+				cache: 'no-store',
+				signal: AbortSignal.timeout(5_000),
+			})
+		)
+		const now = Date.now() / 1000
+		const feeds = await Promise.all(
+			objects
+				.filter((o) => o.key.endsWith('.json'))
+				.map(async (o): Promise<HostFeed | null> => {
+					try {
+						const { url, headers } = await client.sign(r2Url(env, o.key))
+						const feed = parseStatusFeed(
+							await fetchWithTimeout(url, { headers, cache: 'no-store' }, 5_000)
+						)
+						if (!feed) return unreadable(o.key)
+						feed.host ??= hostOf(o.key)
+						return { feed, stale: isStale(feed, now) }
+					} catch {
+						return unreadable(o.key)
+					}
+				})
+		)
+		lastHosts = feeds.filter((f) => f !== null)
+	} catch {
+		// Keep the last answer, marked stale: we can't tell they are current.
+		lastHosts = lastHosts.map((f) => ({ ...f, stale: true }))
+	}
+	return lastHosts
 }

@@ -1,19 +1,21 @@
 import type { Metadata } from 'next'
 import { AgentsView } from '@/components/agents-view'
+import { agentHosts, hostSummary } from '@/lib/agent-drift'
 import { type Runtimes, runtimeFor } from '@/lib/agents'
 import { loadChannelMap } from '@/lib/channel-map'
 import { unreadableByAgent } from '@/lib/channels'
 import { loadHive } from '@/lib/hive'
 import { loadRequestScope } from '@/lib/project-data'
 import { agentInScope } from '@/lib/project-scope'
-import { loadStatusFeed } from '@/lib/status-feed'
+import { loadHostFeeds, loadStatusFeed } from '@/lib/status-feed'
 
 export const metadata: Metadata = { title: 'Agents · Hive' }
 
 export default async function AgentsPage({ searchParams }: PageProps<'/agents'>) {
-	const [{ hive }, { feed, stale }, { map }, { scope, projects }] = await Promise.all([
+	const [{ hive }, { feed, stale }, hostFeeds, { map }, { scope, projects }] = await Promise.all([
 		loadHive(),
 		loadStatusFeed(),
+		loadHostFeeds().catch(() => []),
 		loadChannelMap(),
 		searchParams.then(loadRequestScope),
 	])
@@ -41,11 +43,14 @@ export default async function AgentsPage({ searchParams }: PageProps<'/agents'>)
 		const r = feed && runtimeFor(a, feed.runtime)
 		if (r) runtimes[a.name] = r
 	}
+	const hosts = agentHosts(live, hostFeeds)
 	return (
 		<AgentsView
 			agents={live}
 			now={Math.floor(Date.now() / 1000)}
 			runtimes={runtimes}
+			hosts={hosts}
+			hostSummary={hostSummary(hostFeeds, new Set(live.map((a) => a.name)), hosts)}
 			alsoIn={alsoIn}
 			feed={feed && { publishedAt: feed.publishedAt, stale }}
 			elsewhere={map ? unreadableByAgent(map.rows) : {}}

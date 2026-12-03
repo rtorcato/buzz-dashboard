@@ -9,6 +9,7 @@ import {
 	ChevronRight,
 	CirclePause,
 	CircleX,
+	Copy,
 	GitMerge,
 	HeartPulse,
 	Info,
@@ -55,6 +56,10 @@ const KIND: Record<NeedsYouKind, { icon: LucideIcon; tone: string }> = {
 	},
 	failing: {
 		icon: HeartPulse,
+		tone: 'border-destructive/20 bg-destructive/10 text-destructive',
+	},
+	multihost: {
+		icon: Copy,
 		tone: 'border-destructive/20 bg-destructive/10 text-destructive',
 	},
 }
