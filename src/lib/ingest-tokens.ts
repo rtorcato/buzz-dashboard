@@ -3,7 +3,7 @@ import "server-only";
 import { and, eq, sql } from "drizzle-orm";
 import type { TokenMatch } from "./event-ingest";
 import { historyDb } from "./history";
-import { events, ingestTokens, type NewHistoryEvent } from "./history-schema";
+import { events, ingestTokens, type NewEventRow } from "./history-schema";
 import {
   bearerToken,
   EVENT_TOKEN_PREFIX,
@@ -203,11 +203,12 @@ export async function setLinkHosts(
 
 /** Stores one ingested event; false when its id was already stored. */
 export async function insertIngestedEvent(
-  row: NewHistoryEvent,
+  row: NewEventRow,
+  hive: string,
 ): Promise<boolean> {
   const rows = await historyDb()
     .insert(events)
-    .values(row)
+    .values({ ...row, hive })
     .onConflictDoNothing()
     .returning({ sourceId: events.sourceId });
   return rows.length > 0;

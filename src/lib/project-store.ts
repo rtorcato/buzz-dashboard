@@ -267,11 +267,11 @@ export async function listRevisions(
 }
 
 /** Repos with stored events, for the seed. */
-export async function activeRepos(): Promise<string[]> {
+export async function activeRepos(hive: string): Promise<string[]> {
   const rows = await historyDb()
     .selectDistinct({ repo: sql<string>`lower(${events.repo})` })
     .from(events)
-    .where(isNotNull(events.repo));
+    .where(and(eq(events.hive, hive), isNotNull(events.repo)));
   return rows.map((r) => r.repo);
 }
 

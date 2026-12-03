@@ -6,6 +6,7 @@ import { loadSignerRecord } from "./cost-source";
 import { readServerEnv } from "./env";
 import { type GitHub, type GitHubItem, readGitHub } from "./github";
 import {
+  activeHive,
   historyDb,
   insertAgentEvents,
   insertCostPoints,
@@ -20,7 +21,7 @@ import {
   events,
   type NewAgentEvent,
   type NewCostPoint,
-  type NewHistoryEvent,
+  type NewEventRow,
 } from "./history-schema";
 import { queryAll, storeHive } from "./hive";
 import { seedRegistryOnce } from "./registry-seed";
@@ -54,7 +55,7 @@ const BATCH = 1000;
 const toDate = (secs: number) => new Date(secs * 1000);
 
 /** Label changes on one issue or PR (#54), keyed on item, label and time. */
-function labelRows(item: GitHubItem): NewHistoryEvent[] {
+function labelRows(item: GitHubItem): NewEventRow[] {
   const key = `${item.repo}#${item.number}`;
   return item.labelEvents.map((e) => ({
     source: "github",
@@ -73,10 +74,10 @@ function labelRows(item: GitHubItem): NewHistoryEvent[] {
  * PR opened / reviewed / merged / closed, issue claims, label changes and
  * releases, one row each.
  */
-export function githubRows(github: GitHub): NewHistoryEvent[] {
-  const rows: NewHistoryEvent[] = [];
+export function githubRows(github: GitHub): NewEventRow[] {
+  const rows: NewEventRow[] = [];
   // A claimed open PR is also in `prs`; the source id dedupes its labels.
-  const labelled = new Map<string, NewHistoryEvent>();
+  const labelled = new Map<string, NewEventRow>();
   for (const item of [...github.prs, ...github.claims]) {
     for (const row of labelRows(item)) labelled.set(row.sourceId, row);
   }
@@ -158,7 +159,7 @@ export function githubRows(github: GitHub): NewHistoryEvent[] {
 }
 
 /** Channel messages (kind 9). The actor is the hex pubkey; views name it. */
-export function buzzRows(messages: NostrEvent[]): NewHistoryEvent[] {
+export function buzzRows(messages: NostrEvent[]): NewEventRow[] {
   return messages
     .filter((e) => e.kind === 9)
     .map((e) => ({
@@ -172,11 +173,12 @@ export function buzzRows(messages: NostrEvent[]): NewHistoryEvent[] {
     }));
 }
 
-async function insert(rows: NewHistoryEvent[]) {
+async function insert(rows: NewEventRow[]) {
+  const hive = await activeHive();
   for (let i = 0; i < rows.length; i += BATCH) {
     await historyDb()
       .insert(events)
-      .values(rows.slice(i, i + BATCH))
+      .values(rows.slice(i, i + BATCH).map((r) => ({ ...r, hive })))
       .onConflictDoNothing();
   }
 }
@@ -191,7 +193,13 @@ async function ingestBuzz(now: Date) {
   const [row] = await historyDb()
     .select({ newest: max(events.at) })
     .from(events)
-    .where(and(eq(events.source, "buzz"), eq(events.kind, "message")));
+    .where(
+      and(
+        eq(events.hive, await activeHive()),
+        eq(events.source, "buzz"),
+        eq(events.kind, "message"),
+      ),
+    );
   const floor = Math.floor(now.getTime() / 1000) - retentionDays() * 86_400;
   const since = row?.newest
     ? Math.floor(row.newest.getTime() / 1000) - OVERLAP_S
@@ -303,8 +311,8 @@ export async function ingestTurns(record: SignerRecord): Promise<number> {
 
     let stored = 0;
     for (let i = 0; i < fresh.length; i += PARALLEL) {
-      const rows: NewCostPoint[] = [];
-      const turnEvents: NewAgentEvent[] = [];
+      const rows: Omit<NewCostPoint, "hive">[] = [];
+      const turnEvents: Omit<NewAgentEvent, "hive">[] = [];
       const batch = fresh.slice(i, i + PARALLEL);
       const plain = await Promise.allSettled(
         batch.map((e) =>

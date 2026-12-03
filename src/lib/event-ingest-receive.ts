@@ -82,7 +82,7 @@ export async function receiveEvent(
   now = new Date(),
 ): Promise<Response> {
   if (!historyEnabled()) return new Response(null, { status: 404 });
-  const h = registryHive();
+  const h = await registryHive();
   if ("response" in h) return h.response;
 
   const authorization = request.headers.get("authorization");
@@ -126,7 +126,7 @@ export async function receiveEvent(
   }
   let stored: boolean;
   try {
-    stored = await insertIngestedEvent(built.row);
+    stored = await insertIngestedEvent(built.row, h.hive);
   } catch (err) {
     console.error("Event ingest:", err);
     return fail(new ServiceUnavailableError());

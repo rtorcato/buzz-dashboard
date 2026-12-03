@@ -92,7 +92,7 @@ vi.mock("./history", () => ({
   historyDb: () => fakeDb,
 }));
 vi.mock("./registry-route", () => ({
-  registryHive: () => ({ hive: "wss://relay.example/" }),
+  registryHive: async () => ({ hive: "relay" }),
 }));
 
 const { receiveEvent, limiter, RATE_LIMIT } = await import(

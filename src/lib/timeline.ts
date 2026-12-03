@@ -1,5 +1,5 @@
 import { KIND_RE } from "./event-ingest";
-import type { HistoryEvent, NewHistoryEvent } from "./history-schema";
+import type { HistoryEvent, NewEventRow } from "./history-schema";
 import type { FeedItem } from "./hive";
 
 // The Timeline view (#41, DESIGN.md → Timeline): history rows turned into
@@ -226,7 +226,7 @@ export function groupByDay(rows: Row[], dayStart: (at: number) => number) {
  * seconds), newest first. A Buzz event's channel is the name, not the id.
  */
 export function liveEvents(
-  github: NewHistoryEvent[],
+  github: NewEventRow[],
   feed: FeedItem[],
   since: number,
 ): HistoryEvent[] {
@@ -239,7 +239,7 @@ export function liveEvents(
     body: null,
     data: null,
     ingestedAt: new Date(0),
-    hive: null,
+    hive: "", // live rows are never stored
     platform: null,
     agentId: null,
   };

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { NewHistoryEvent } from "./history-schema";
+import type { NewEventRow } from "./history-schema";
 
 // Event ingest (#199), the pure parts, so they test without a database and
 // the Settings card can share the same rules in the browser.
@@ -65,7 +65,7 @@ export type TokenMatch = {
 };
 
 export type IngestResult =
-  | { ok: true; row: NewHistoryEvent & { sourceId: string } }
+  | { ok: true; row: NewEventRow & { sourceId: string } }
   | { ok: false; error: string; issues?: string[] };
 
 /**

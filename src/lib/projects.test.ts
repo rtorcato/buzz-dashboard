@@ -8,7 +8,6 @@ const {
   bodyHash,
   ChannelAssignmentSchema,
   HTTP_AUTH_KIND,
-  hiveOf,
   membersFrom,
   NewProjectSchema,
   ProjectPatchSchema,
@@ -190,14 +189,6 @@ describe("patch schemas", () => {
       false,
     );
     expect(ok({ base_revision: 1, scope: null })).toBe(true);
-  });
-});
-
-describe("hiveOf", () => {
-  it("matches hiveStatements' form of the relay URL", () => {
-    expect(hiveOf("wss://relay.example")).toBe("wss://relay.example/");
-    expect(hiveOf("https://relay.example")).toBeNull();
-    expect(hiveOf(undefined)).toBeNull();
   });
 });
 

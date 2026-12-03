@@ -15,7 +15,7 @@ type Params = { params: Promise<{ slug: string }> };
 const SLUG = /^[a-z0-9][a-z0-9-]{0,62}$/;
 
 export async function GET(_request: Request, { params }: Params) {
-  const h = registryHive();
+  const h = await registryHive();
   if ("response" in h) return h.response;
   const { slug } = await params;
   if (!SLUG.test(slug)) return json({ error: "not found" }, 404);

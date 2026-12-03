@@ -15,16 +15,6 @@ export const HTTP_AUTH_KIND = 27235;
 /** How far a signed edit's created_at may be from the server clock. */
 const MAX_SKEW_S = 60;
 
-/** The hive key: the relay URL as hiveStatements stores it, or null. */
-export function hiveOf(relayUrl: string | undefined): string | null {
-  try {
-    const url = new URL(relayUrl ?? "");
-    return url.protocol === "wss:" || url.protocol === "ws:" ? url.href : null;
-  } catch {
-    return null;
-  }
-}
-
 const EventSchema = z.object({
   id: z.string().regex(/^[0-9a-f]{64}$/),
   pubkey: z.string().regex(/^[0-9a-f]{64}$/),

@@ -15,10 +15,41 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 
-// The relay a row came from (#116), for multi-hive (#74) later. Not in any key
-// yet. migrateHistory makes BUZZ_RELAY_URL the default and fills old rows, so
-// no insert has to set it.
-const hive = () => text("hive");
+// The community a row belongs to (#74, to Devastator's schema on the issue): a
+// slug from `communities`, NOT NULL, no default, and in every key. Every insert
+// names it, so one community's rows can never land under another's.
+const hive = () =>
+  text("hive")
+    .notNull()
+    .references((): AnyPgColumn => communities.id, { onDelete: "restrict" });
+
+// The non-secret registry of communities (#74). Keys and owners stay in
+// config.json; this table gives every `hive` value a foreign-key target.
+// Retired, never deleted.
+export const communities = pgTable(
+  "communities",
+  {
+    id: text("id").primaryKey(),
+    label: text("label").notNull(),
+    /** Null only for a backfilled install that never had a relay. */
+    relayUrl: text("relay_url"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    retiredAt: timestamp("retired_at", { withTimezone: true }),
+  },
+  (t) => [
+    check("communities_id_ck", sql`${t.id} ~ '^[a-z0-9][a-z0-9-]{0,62}$'`),
+    check(
+      "communities_label_ck",
+      sql`char_length(${t.label}) BETWEEN 1 AND 80`,
+    ),
+    check(
+      "communities_relay_ck",
+      sql`${t.relayUrl} IS NULL OR ${t.relayUrl} ~ '^wss?://'`,
+    ),
+  ],
+);
 
 // The history store (#39). One append-only table of events from the sources
 // the dashboard already reads. `pnpm db:generate` turns a change here into a
@@ -61,14 +92,15 @@ export const events = pgTable(
   },
   // The primary key makes ingest idempotent: a re-read inserts nothing new.
   (t) => [
-    primaryKey({ columns: [t.source, t.sourceId] }),
+    primaryKey({ columns: [t.hive, t.source, t.sourceId] }),
     index("events_at_idx").on(t.at),
+    index("events_hive_at_idx").on(t.hive, t.at.desc()),
     // #166: the project page and filters read events by repo or channel.
     index("events_repo_at_idx")
-      .on(sql`lower(${t.repo})`, t.at.desc())
+      .on(t.hive, sql`lower(${t.repo})`, t.at.desc())
       .where(sql`${t.repo} IS NOT NULL`),
     index("events_channel_at_idx")
-      .on(t.channel, t.at.desc())
+      .on(t.hive, t.channel, t.at.desc())
       .where(sql`${t.channel} IS NOT NULL`),
     // #199, to Devastator's schema v2: ingested rows are checked for format
     // and length, never against a list, so a new kind or platform needs no
@@ -90,14 +122,14 @@ export const events = pgTable(
       )`,
     ),
     index("events_ingest_kind_at_idx")
-      .on(t.kind, t.at.desc().nullsLast())
+      .on(t.hive, t.kind, t.at.desc().nullsLast())
       .where(sql`${t.source} = 'ingest'`),
     // Devastator's addendum on #199: "Last event" per platform is one probe.
     index("events_ingest_platform_at_idx")
-      .on(t.platform, t.at.desc().nullsLast())
+      .on(t.hive, t.platform, t.at.desc().nullsLast())
       .where(sql`${t.source} = 'ingest'`),
     index("events_ingest_agent_at_idx")
-      .on(t.platform, t.agentId, t.at.desc().nullsLast())
+      .on(t.hive, t.platform, t.agentId, t.at.desc().nullsLast())
       .where(sql`${t.source} = 'ingest'`),
   ],
 );
@@ -110,7 +142,7 @@ export type HistoryEvent = typeof events.$inferSelect;
 export const ingestTokens = pgTable(
   "ingest_tokens",
   {
-    hive: text("hive").notNull(),
+    hive: hive(),
     platform: text("platform").notNull(),
     hash: text("hash").notNull(),
     last4: text("last4").notNull(),
@@ -140,6 +172,8 @@ export const ingestTokens = pgTable(
 
 export type IngestTokenRow = typeof ingestTokens.$inferSelect;
 export type NewHistoryEvent = typeof events.$inferInsert;
+/** An event row before it is filed under a community: the builders make these. */
+export type NewEventRow = Omit<NewHistoryEvent, "hive">;
 
 // Cost reports from Claude Code OpenTelemetry (#42): one row per delta data
 // point of claude_code.cost.usage or claude_code.token.usage. The key drops a
@@ -168,11 +202,12 @@ export const costPoints = pgTable(
   },
   (t) => [
     primaryKey({
-      columns: [t.agent, t.series, t.model, t.metric, t.type, t.at],
+      columns: [t.hive, t.agent, t.series, t.model, t.metric, t.type, t.at],
     }),
     index("cost_points_at_idx").on(t.at),
+    index("cost_points_hive_at_idx").on(t.hive, t.at),
     index("cost_points_channel_at_idx")
-      .on(t.channel, t.at)
+      .on(t.hive, t.channel, t.at)
       .where(sql`${t.channel} IS NOT NULL`),
   ],
 );
@@ -186,7 +221,7 @@ export const agentEvents = pgTable(
   "agent_events",
   {
     /** A hash of the OTel log record, or the turn report's event id. */
-    id: text("id").primaryKey(),
+    id: text("id").notNull(),
     at: timestamp("at", { withTimezone: true }).notNull(),
     agent: text("agent").notNull(),
     model: text("model").notNull(),
@@ -198,20 +233,28 @@ export const agentEvents = pgTable(
     status: integer("status"),
     hive: hive(),
   },
-  (t) => [index("agent_events_at_idx").on(t.at)],
+  (t) => [
+    primaryKey({ columns: [t.hive, t.id] }),
+    index("agent_events_at_idx").on(t.at),
+    index("agent_events_hive_at_idx").on(t.hive, t.at),
+  ],
 );
 
 export type NewAgentEvent = typeof agentEvents.$inferInsert;
 
 // The dashboard's own state that only the owner changes (#40), as key/value.
-export const settings = pgTable("settings", {
-  key: text("key").primaryKey(),
-  value: jsonb("value").$type<unknown>().notNull(),
-  updatedAt: timestamp("updated_at", { withTimezone: true })
-    .defaultNow()
-    .notNull(),
-  hive: hive(),
-});
+export const settings = pgTable(
+  "settings",
+  {
+    key: text("key").notNull(),
+    value: jsonb("value").$type<unknown>().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    hive: hive(),
+  },
+  (t) => [primaryKey({ columns: [t.hive, t.key] })],
+);
 
 // Needs you cleared-items log (#88): when each alert item appeared and when it
 // cleared, written by the alerts pass. Feeds the card footer's weekly stats
@@ -232,8 +275,8 @@ export const needsYouLog = pgTable(
     hive: hive(),
   },
   (t) => [
-    primaryKey({ columns: [t.key, t.appearedAt] }),
-    index("needs_you_log_cleared_idx").on(t.clearedAt),
+    primaryKey({ columns: [t.hive, t.key, t.appearedAt] }),
+    index("needs_you_log_cleared_idx").on(t.hive, t.clearedAt),
   ],
 );
 
@@ -241,7 +284,7 @@ export const needsYouLog = pgTable(
 // tables above, `hive` is NOT NULL and in every key: one repo or channel
 // belongs to at most one project per hive. Projects are archived, never
 // deleted, so their revision log stays.
-const liveHive = () => text("hive").notNull();
+const liveHive = hive;
 
 export const RELEASE_MODELS = [
   "changesets",
