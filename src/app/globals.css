@@ -5,245 +5,237 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-sans);
-  --font-mono: var(--font-jetbrains-mono);
-  --font-heading: var(--font-sans);
-  --color-sidebar-ring: var(--sidebar-ring);
-  --color-sidebar-border: var(--sidebar-border);
-  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-  --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-  --color-sidebar-primary: var(--sidebar-primary);
-  --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar: var(--sidebar);
-  --color-chart-5: var(--chart-5);
-  --color-chart-4: var(--chart-4);
-  --color-chart-3: var(--chart-3);
-  --color-chart-2: var(--chart-2);
-  --color-chart-1: var(--chart-1);
-  --color-success: var(--success);
-  --color-warning: var(--warning);
-  --color-mark: var(--mark);
-  --color-stage-1: var(--stage-1);
-  --color-stage-1-foreground: var(--stage-1-foreground);
-  --color-stage-2: var(--stage-2);
-  --color-stage-2-foreground: var(--stage-2-foreground);
-  --color-stage-3: var(--stage-3);
-  --color-stage-3-foreground: var(--stage-3-foreground);
-  --color-model-1: var(--model-1);
-  --color-model-2: var(--model-2);
-  --color-model-3: var(--model-3);
-  --color-mark-foreground: var(--mark-foreground);
-  --color-info: var(--info);
-  --color-faint: var(--faint);
-  --color-grid: var(--grid);
-  --color-chip: var(--chip);
-  --color-series-1: var(--series-1);
-  --color-series-2: var(--series-2);
-  --color-series-3: var(--series-3);
-  --color-destructive-foreground: var(--destructive-foreground);
-  --color-ring: var(--ring);
-  --color-input: var(--input);
-  --color-border: var(--border);
-  --color-destructive: var(--destructive);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-accent: var(--accent);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-muted: var(--muted);
-  --color-secondary-foreground: var(--secondary-foreground);
-  --color-secondary: var(--secondary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-primary: var(--primary);
-  --color-popover-foreground: var(--popover-foreground);
-  --color-popover: var(--popover);
-  --color-card-foreground: var(--card-foreground);
-  --color-card: var(--card);
-  --radius-sm: calc(var(--radius) * 0.6);
-  --radius-md: calc(var(--radius) * 0.8);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.4);
-  --radius-2xl: calc(var(--radius) * 1.8);
-  --radius-3xl: calc(var(--radius) * 2.2);
-  --radius-4xl: calc(var(--radius) * 2.6);
+	--color-background: var(--background);
+	--color-foreground: var(--foreground);
+	--font-sans: var(--font-sans);
+	--font-mono: var(--font-jetbrains-mono);
+	--font-heading: var(--font-sans);
+	--color-sidebar-ring: var(--sidebar-ring);
+	--color-sidebar-border: var(--sidebar-border);
+	--color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+	--color-sidebar-accent: var(--sidebar-accent);
+	--color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+	--color-sidebar-primary: var(--sidebar-primary);
+	--color-sidebar-foreground: var(--sidebar-foreground);
+	--color-sidebar: var(--sidebar);
+	--color-chart-5: var(--chart-5);
+	--color-chart-4: var(--chart-4);
+	--color-chart-3: var(--chart-3);
+	--color-chart-2: var(--chart-2);
+	--color-chart-1: var(--chart-1);
+	--color-success: var(--success);
+	--color-warning: var(--warning);
+	--color-mark: var(--mark);
+	--color-stage-1: var(--stage-1);
+	--color-stage-1-foreground: var(--stage-1-foreground);
+	--color-stage-2: var(--stage-2);
+	--color-stage-2-foreground: var(--stage-2-foreground);
+	--color-stage-3: var(--stage-3);
+	--color-stage-3-foreground: var(--stage-3-foreground);
+	--color-model-1: var(--model-1);
+	--color-model-2: var(--model-2);
+	--color-model-3: var(--model-3);
+	--color-mark-foreground: var(--mark-foreground);
+	--color-info: var(--info);
+	--color-faint: var(--faint);
+	--color-grid: var(--grid);
+	--color-chip: var(--chip);
+	--color-series-1: var(--series-1);
+	--color-series-2: var(--series-2);
+	--color-series-3: var(--series-3);
+	--color-destructive-foreground: var(--destructive-foreground);
+	--color-ring: var(--ring);
+	--color-input: var(--input);
+	--color-border: var(--border);
+	--color-destructive: var(--destructive);
+	--color-accent-foreground: var(--accent-foreground);
+	--color-accent: var(--accent);
+	--color-muted-foreground: var(--muted-foreground);
+	--color-muted: var(--muted);
+	--color-secondary-foreground: var(--secondary-foreground);
+	--color-secondary: var(--secondary);
+	--color-primary-foreground: var(--primary-foreground);
+	--color-primary: var(--primary);
+	--color-popover-foreground: var(--popover-foreground);
+	--color-popover: var(--popover);
+	--color-card-foreground: var(--card-foreground);
+	--color-card: var(--card);
+	--radius-sm: calc(var(--radius) * 0.6);
+	--radius-md: calc(var(--radius) * 0.8);
+	--radius-lg: var(--radius);
+	--radius-xl: calc(var(--radius) * 1.4);
+	--radius-2xl: calc(var(--radius) * 1.8);
+	--radius-3xl: calc(var(--radius) * 2.2);
+	--radius-4xl: calc(var(--radius) * 2.6);
 }
 
 :root {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-  /* Status: text-safe on background and on their own 10% tint. Always paired
+	--background: oklch(1 0 0);
+	--foreground: oklch(0.145 0 0);
+	--card: oklch(1 0 0);
+	--card-foreground: oklch(0.145 0 0);
+	--popover: oklch(1 0 0);
+	--popover-foreground: oklch(0.145 0 0);
+	--primary: oklch(0.205 0 0);
+	--primary-foreground: oklch(0.985 0 0);
+	--secondary: oklch(0.97 0 0);
+	--secondary-foreground: oklch(0.205 0 0);
+	--muted: oklch(0.97 0 0);
+	--muted-foreground: oklch(0.556 0 0);
+	--accent: oklch(0.97 0 0);
+	--accent-foreground: oklch(0.205 0 0);
+	--destructive: oklch(0.577 0.245 27.325);
+	--border: oklch(0.922 0 0);
+	--input: oklch(0.922 0 0);
+	--ring: oklch(0.708 0 0);
+	/* Status: text-safe on background and on their own 10% tint. Always paired
    * with an icon and a label, never color alone. See DESIGN.md. */
-  --success: oklch(0.527 0.154 150.069);
-  --warning: oklch(0.555 0.163 48.998);
-  /* DESIGN.md → Tokens: search match and the Buzz badge, 15.9:1. */
-  --mark: #fde68a;
-  --mark-foreground: #0a0a0a;
-  /* DESIGN.md → Tokens: Pipeline flow steps, light to dark in step order. */
-  --stage-1: #86b6ef;
-  --stage-1-foreground: #0a0a0a;
-  --stage-2: #5598e7;
-  --stage-2-foreground: #0a0a0a;
-  --stage-3: #104281;
-  --stage-3-foreground: #ffffff;
-  /* DESIGN.md → Tokens: Cost price tiers, top to low. Graphics, not text. */
-  --model-1: #2a78d6;
-  --model-2: #1baf7a;
-  --model-3: #6250d6;
-  --info: oklch(0.546 0.245 262.881);
-  /* chart-1 = PRs opened, chart-2 = PRs merged, chart-3 = neutral activity. */
-  --chart-1: #2a78d6;
-  --chart-2: #eb6834;
-  --chart-3: oklch(0.708 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --radius: 0.625rem;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+	--success: oklch(0.527 0.154 150.069);
+	--warning: oklch(0.555 0.163 48.998);
+	/* DESIGN.md → Tokens: search match and the Buzz badge, 15.9:1. */
+	--mark: #fde68a;
+	--mark-foreground: #0a0a0a;
+	/* DESIGN.md → Tokens: Pipeline flow steps, light to dark in step order. */
+	--stage-1: #86b6ef;
+	--stage-1-foreground: #0a0a0a;
+	--stage-2: #5598e7;
+	--stage-2-foreground: #0a0a0a;
+	--stage-3: #104281;
+	--stage-3-foreground: #ffffff;
+	/* DESIGN.md → Tokens: Cost price tiers, top to low. Graphics, not text. */
+	--model-1: #2a78d6;
+	--model-2: #1baf7a;
+	--model-3: #6250d6;
+	--info: oklch(0.546 0.245 262.881);
+	/* chart-1 = PRs opened, chart-2 = PRs merged, chart-3 = neutral activity. */
+	--chart-1: #2a78d6;
+	--chart-2: #eb6834;
+	--chart-3: oklch(0.708 0 0);
+	--chart-4: oklch(0.371 0 0);
+	--chart-5: oklch(0.269 0 0);
+	--radius: 0.625rem;
+	--sidebar: oklch(0.985 0 0);
+	--sidebar-foreground: oklch(0.145 0 0);
+	--sidebar-primary: oklch(0.205 0 0);
+	--sidebar-primary-foreground: oklch(0.985 0 0);
+	--sidebar-accent: oklch(0.97 0 0);
+	--sidebar-accent-foreground: oklch(0.205 0 0);
+	--sidebar-border: oklch(0.922 0 0);
+	--sidebar-ring: oklch(0.708 0 0);
 }
 
 /* DESIGN.md → Obsidian redesign → Tokens. The app is dark only, so these are
  * the only values in use; the :root block above is kept for shadcn's defaults
  * and is overridden everywhere by the forced `dark` class. */
 .dark {
-  --background: #06070b;
-  --foreground: #eef0f6; /* 16.7:1 on card */
-  --card: #0f1015; /* solid */
-  --card-foreground: #eef0f6;
-  --popover: #0f1015;
-  --popover-foreground: #eef0f6;
-  /* Solid buttons and nav counts; white text 4.95:1. */
-  --primary: #6a5ae8;
-  --primary-foreground: #ffffff;
-  --secondary: rgb(255 255 255 / 0.06);
-  --secondary-foreground: #eef0f6;
-  --muted: rgb(255 255 255 / 0.06);
-  --muted-foreground: #8a90a6; /* 6.0:1 on card, 5.3:1 on --chip */
-  --accent: rgb(255 255 255 / 0.06);
-  --accent-foreground: #eef0f6;
-  --destructive: #fb7185; /* 7.1:1 on card, 6.2:1 on its 10% tint */
-  /* Text on a solid --destructive fill, 7.5:1. White is 2.7:1 and fails AA. */
-  --destructive-foreground: #06070b;
-  --border: rgb(255 255 255 / 0.075);
-  --input: rgb(255 255 255 / 0.1);
-  --ring: #7c6cff;
-  /* Axis labels and timestamps, 4.9:1 on card. Never on --chip (4.3:1). */
-  --faint: #7a809b;
-  --grid: rgb(255 255 255 / 0.06);
-  --chip: rgb(255 255 255 / 0.06);
-  /* Lines, bars and dots, never text. Every value is also in a legend,
+	--background: #06070b;
+	--foreground: #eef0f6; /* 16.7:1 on card */
+	--card: #0f1015; /* solid */
+	--card-foreground: #eef0f6;
+	--popover: #0f1015;
+	--popover-foreground: #eef0f6;
+	/* Solid buttons and nav counts; white text 4.95:1. */
+	--primary: #6a5ae8;
+	--primary-foreground: #ffffff;
+	--secondary: rgb(255 255 255 / 0.06);
+	--secondary-foreground: #eef0f6;
+	--muted: rgb(255 255 255 / 0.06);
+	--muted-foreground: #8a90a6; /* 6.0:1 on card, 5.3:1 on --chip */
+	--accent: rgb(255 255 255 / 0.06);
+	--accent-foreground: #eef0f6;
+	--destructive: #fb7185; /* 7.1:1 on card, 6.2:1 on its 10% tint */
+	/* Text on a solid --destructive fill, 7.5:1. White is 2.7:1 and fails AA. */
+	--destructive-foreground: #06070b;
+	--border: rgb(255 255 255 / 0.075);
+	--input: rgb(255 255 255 / 0.1);
+	--ring: #7c6cff;
+	/* Axis labels and timestamps, 4.9:1 on card. Never on --chip (4.3:1). */
+	--faint: #7a809b;
+	--grid: rgb(255 255 255 / 0.06);
+	--chip: rgb(255 255 255 / 0.06);
+	/* Lines, bars and dots, never text. Every value is also in a legend,
    * tooltip or table. Not validated as a set, so never a model. */
-  --series-1: #7c6cff; /* violet: messages, turns */
-  --series-2: #22d3ee; /* cyan: agent turns on Overview */
-  --series-3: #f472b6; /* pink: errors */
-  --success: #34d399; /* 9.9:1 */
-  --warning: #fbbf24; /* 11.4:1 */
-  /* 8.3:1. */
-  --mark: #5c4a00;
-  --mark-foreground: #fafafa;
-  /* Dark to light, so the last step stays the most prominent. */
-  --stage-1: #184f95;
-  --stage-1-foreground: #ffffff;
-  --stage-2: #256abf;
-  --stage-2-foreground: #ffffff;
-  --stage-3: #86b6ef;
-  --stage-3-foreground: #0a0a0a;
-  --model-1: #3987e5;
-  --model-2: #199e70;
-  --model-3: #9085e9;
-  --info: oklch(0.707 0.165 254.624);
-  --chart-1: #3987e5;
-  --chart-2: #d95926;
-  --chart-3: oklch(0.556 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --sidebar: #0b0d14;
-  --sidebar-foreground: #eef0f6;
-  --sidebar-primary: #6a5ae8;
-  --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: rgb(255 255 255 / 0.06);
-  --sidebar-accent-foreground: #eef0f6;
-  --sidebar-border: rgb(255 255 255 / 0.075);
-  --sidebar-ring: #7c6cff;
+	--series-1: #7c6cff; /* violet: messages, turns */
+	--series-2: #22d3ee; /* cyan: agent turns on Overview */
+	--series-3: #f472b6; /* pink: errors */
+	--success: #34d399; /* 9.9:1 */
+	--warning: #fbbf24; /* 11.4:1 */
+	/* 8.3:1. */
+	--mark: #5c4a00;
+	--mark-foreground: #fafafa;
+	/* Dark to light, so the last step stays the most prominent. */
+	--stage-1: #184f95;
+	--stage-1-foreground: #ffffff;
+	--stage-2: #256abf;
+	--stage-2-foreground: #ffffff;
+	--stage-3: #86b6ef;
+	--stage-3-foreground: #0a0a0a;
+	--model-1: #3987e5;
+	--model-2: #199e70;
+	--model-3: #9085e9;
+	--info: oklch(0.707 0.165 254.624);
+	--chart-1: #3987e5;
+	--chart-2: #d95926;
+	--chart-3: oklch(0.556 0 0);
+	--chart-4: oklch(0.371 0 0);
+	--chart-5: oklch(0.269 0 0);
+	--sidebar: #0b0d14;
+	--sidebar-foreground: #eef0f6;
+	--sidebar-primary: #6a5ae8;
+	--sidebar-primary-foreground: #ffffff;
+	--sidebar-accent: rgb(255 255 255 / 0.06);
+	--sidebar-accent-foreground: #eef0f6;
+	--sidebar-border: rgb(255 255 255 / 0.075);
+	--sidebar-ring: #7c6cff;
 }
 
 @layer base {
-  * {
-    @apply border-border outline-ring/50;
-  }
-  body {
-    @apply bg-background text-foreground;
-    /* Inter's straight 1 and single-storey a read cleaner in dense tables. */
-    font-feature-settings:
-      "cv11" 1,
-      "ss01" 1;
-  }
-  html {
-    @apply font-sans;
-    color-scheme: dark;
-  }
+	* {
+		@apply border-border outline-ring/50;
+	}
+	body {
+		@apply bg-background text-foreground;
+		/* Inter's straight 1 and single-storey a read cleaner in dense tables. */
+		font-feature-settings:
+			"cv11" 1,
+			"ss01" 1;
+	}
+	html {
+		@apply font-sans;
+		color-scheme: dark;
+	}
 }
 
 /* DESIGN.md → Obsidian redesign → Page glow: two static radial gradients
  * behind everything, each fading out by 60%. Never animated. */
 .page-glow {
-  background-image:
-    radial-gradient(
-      1200px 600px at 15% -10%,
-      rgb(124 108 255 / 0.22),
-      transparent 60%
-    ),
-    radial-gradient(
-      900px 500px at 95% 5%,
-      rgb(34 211 238 / 0.14),
-      transparent 60%
-    );
-  background-attachment: fixed;
-  background-repeat: no-repeat;
+	background-image:
+		radial-gradient(1200px 600px at 15% -10%, rgb(124 108 255 / 0.22), transparent 60%),
+		radial-gradient(900px 500px at 95% 5%, rgb(34 211 238 / 0.14), transparent 60%);
+	background-attachment: fixed;
+	background-repeat: no-repeat;
 }
 
 /* DESIGN.md → Motion: the Agents card → agent page morph. */
 ::view-transition-group(.morph) {
-  animation-duration: 250ms;
-  animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+	animation-duration: 250ms;
+	animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  ::view-transition-group(*),
-  ::view-transition-old(*),
-  ::view-transition-new(*) {
-    animation: none;
-  }
+	::view-transition-group(*),
+	::view-transition-old(*),
+	::view-transition-new(*) {
+		animation: none;
+	}
 }
 
 /* Settings → Density: compact tightens cards. */
 html[data-density="compact"] [data-slot="card"] {
-  --card-spacing: --spacing(3);
+	--card-spacing: --spacing(3);
 }
 html[data-density="compact"] main [data-slot="card"].p-5 {
-  padding: --spacing(3.5);
+	padding: --spacing(3.5);
 }
 
 /* Settings → Motion: "reduced" is prefers-reduced-motion by choice. */
@@ -251,13 +243,13 @@ html[data-density="compact"] main [data-slot="card"].p-5 {
 html[data-motion="reduced"] *,
 html[data-motion="reduced"] *::before,
 html[data-motion="reduced"] *::after {
-  animation-duration: 0.01ms !important;
-  animation-iteration-count: 1 !important;
-  transition-duration: 0.01ms !important;
+	animation-duration: 0.01ms !important;
+	animation-iteration-count: 1 !important;
+	transition-duration: 0.01ms !important;
 }
 /* biome-ignore-end lint/complexity/noImportantStyles: end */
 html[data-motion="reduced"]::view-transition-group(*),
 html[data-motion="reduced"]::view-transition-old(*),
 html[data-motion="reduced"]::view-transition-new(*) {
-  animation: none;
+	animation: none;
 }
