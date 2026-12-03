@@ -11,6 +11,15 @@ import { sampleFeed, sampleMode } from "./sample-data";
 // bucket, written every 5 minutes by a script on the operator's Mac. Read with
 // the same read-only R2 token as the Media tab.
 
+/** Sanitized per-agent config (#86): never auth tags, env, keys or prompt text. */
+export type AgentConfig = {
+  runtime: string | null;
+  model: string | null;
+  respondTo: string | null;
+  /** Hex digest of the prompt text. */
+  promptHash: string | null;
+};
+
 export type Runtime = {
   /** "unknown" for runtimes with no on/off state (Goose agents run per turn). */
   state: "running" | "stopped" | "unknown";
@@ -20,6 +29,8 @@ export type Runtime = {
   lastTurn: number | null;
   /** e.g. "claude-sonnet-5-5", or null if not reported. */
   model: string | null;
+  /** Absent when the publisher doesn't report config. */
+  config?: AgentConfig;
 };
 
 export type Usage = {
@@ -38,6 +49,8 @@ export type Usage = {
 export type StatusFeed = {
   /** Unix seconds. */
   publishedAt: number;
+  /** The publishing host, when the feed names one. */
+  host?: string;
   /** Keyed by hex pubkey. */
   runtime: Record<string, Runtime>;
   /** Null when the feed leaves it out: "Usage not reported". */
@@ -83,8 +96,28 @@ export function parseStatusFeed(json: unknown): StatusFeed | null {
       lastTurn: orNull(secs(r.last_turn)),
       model: typeof r.model === "string" ? r.model : null,
     };
+    const config = parseAgentConfig(r.config);
+    if (config) runtime[pubkey].config = config;
   }
-  return { publishedAt, runtime, usage: parseUsage(json.usage) };
+  const feed: StatusFeed = {
+    publishedAt,
+    runtime,
+    usage: parseUsage(json.usage),
+  };
+  if (typeof json.host === "string" && json.host) feed.host = json.host;
+  return feed;
+}
+
+const str = (v: unknown) => (typeof v === "string" && v ? v : null);
+
+function parseAgentConfig(c: unknown): AgentConfig | null {
+  if (!isObject(c)) return null;
+  return {
+    runtime: str(c.runtime),
+    model: str(c.model),
+    respondTo: str(c.respond_to),
+    promptHash: str(c.prompt_hash),
+  };
 }
 
 function parseUsage(u: unknown): Usage | null {
