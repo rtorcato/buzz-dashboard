@@ -28,12 +28,16 @@ import { ingestTokenRecord, signerRecord } from "@/lib/cost-source";
 import { readServerEnv } from "@/lib/env";
 import { defaultLinkHosts } from "@/lib/event-ingest";
 import { envList } from "@/lib/github";
-import { costReporters, historyEnabled, historyStats } from "@/lib/history";
+import {
+  activeHive,
+  costReporters,
+  historyEnabled,
+  historyStats,
+} from "@/lib/history";
 import type { Agent } from "@/lib/hive";
 import { maskToken } from "@/lib/ingest-token";
 import { listPlatformTokens } from "@/lib/ingest-tokens";
 import { npubEncode } from "@/lib/npub";
-import { hiveOf } from "@/lib/projects";
 
 // DESIGN.md → Settings → Sources (#42, #43). Where the numbers come from, and the
 // one place the cost source is connected. Signed out it is read-only.
@@ -109,7 +113,7 @@ export async function SourcesTab({
     env = null;
   }
   // #199: platform tokens are hive-scoped, so they need the relay too.
-  const hive = history ? hiveOf(env?.buzzRelayUrl) : null;
+  const hive = history ? await activeHive().catch(() => null) : null;
   const [owner, record, signer, stats, reporters, github, base, platforms] =
     await Promise.all([
       getOwner(),

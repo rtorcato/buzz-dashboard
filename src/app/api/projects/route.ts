@@ -11,7 +11,7 @@ import { json, registryHive, signedWrite } from "@/lib/registry-route";
 // includes archived projects. POST creates a project from a signed edit.
 
 export async function GET(request: Request) {
-  const h = registryHive();
+  const h = await registryHive();
   if ("response" in h) return h.response;
   const archived = new URL(request.url).searchParams.get("archived") === "1";
   const [projects, channels] = await Promise.all([

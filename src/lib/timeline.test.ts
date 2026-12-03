@@ -31,7 +31,7 @@ const event = (e: Partial<HistoryEvent>): HistoryEvent => ({
   platform: null,
   agentId: null,
   ingestedAt: new Date(),
-  hive: null,
+  hive: "",
   ...e,
 });
 

@@ -7,9 +7,8 @@ import {
   publicOrigin,
   requireOwner,
 } from "./auth";
-import { readServerEnv } from "./env";
-import { historyEnabled } from "./history";
-import { hiveOf, RegistryError, verifySignedEdit } from "./projects";
+import { activeHive, historyEnabled } from "./history";
+import { RegistryError, verifySignedEdit } from "./projects";
 import type { NostrEvent } from "./relay";
 
 // The shared front of the registry's API routes (#166).
@@ -18,13 +17,15 @@ const json = (body: unknown, status: number) =>
   Response.json(body, { status, headers: { "cache-control": "no-store" } });
 
 /** The hive key for a read, or a response saying why there is none. */
-export function registryHive(): { hive: string } | { response: Response } {
+export async function registryHive(): Promise<
+  { hive: string } | { response: Response }
+> {
   // The registry lives in the history store (Devastator's call on #166).
   if (!historyEnabled())
     return { response: new Response(null, { status: 404 }) };
   let hive: string | null = null;
   try {
-    hive = hiveOf(readServerEnv().buzzRelayUrl);
+    hive = await activeHive();
   } catch {
     hive = null;
   }
@@ -46,7 +47,7 @@ export async function signedWrite<S extends z.ZodType>(
   schema: S,
   run: (hive: string, input: z.infer<S>, event: NostrEvent) => Promise<unknown>,
 ): Promise<Response> {
-  const h = registryHive();
+  const h = await registryHive();
   if ("response" in h) return h.response;
   // A JSON body needs a CORS preflight cross-site, which nothing here answers.
   if (!request.headers.get("content-type")?.startsWith("application/json")) {

@@ -1,8 +1,7 @@
 import "server-only";
 
 import { cache } from "react";
-import { readServerEnv } from "./env";
-import { historyEnabled } from "./history";
+import { activeHive, historyEnabled } from "./history";
 import { loadHive } from "./hive";
 import {
   parseProjectParam,
@@ -16,7 +15,6 @@ import {
   listProjects,
   type ProjectView,
 } from "./project-store";
-import { hiveOf } from "./projects";
 
 // The registry as the views read it (#167): the project list in the shape
 // filters and the switcher use, and the scope a request's ?project= names.
@@ -55,7 +53,7 @@ export function toScopeProject(
 export const loadScopeProjects = cache(async (): Promise<ScopeProject[]> => {
   if (!historyEnabled()) return [];
   try {
-    const hive = hiveOf(readServerEnv().buzzRelayUrl);
+    const hive = await activeHive().catch(() => null);
     if (!hive) return [];
     const [projects, { hive: relay }] = await Promise.all([
       listProjects(hive),
@@ -95,7 +93,7 @@ export async function loadRequestScope(
 export const loadHiveWideChannels = cache(async (): Promise<string[]> => {
   if (!historyEnabled()) return [];
   try {
-    const hive = hiveOf(readServerEnv().buzzRelayUrl);
+    const hive = await activeHive().catch(() => null);
     if (!hive) return [];
     const all = await listChannelAssignments(hive);
     return all.filter((a) => a.scope === "hive_wide").map((a) => a.channelId);
@@ -108,6 +106,6 @@ export const loadHiveWideChannels = cache(async (): Promise<string[]> => {
 /** One project by slug, archived or not; null when none has it or no registry. */
 export async function loadProject(slug: string): Promise<ProjectView | null> {
   if (!historyEnabled()) return null;
-  const hive = hiveOf(readServerEnv().buzzRelayUrl);
+  const hive = await activeHive().catch(() => null);
   return hive ? getProject(hive, slug) : null;
 }

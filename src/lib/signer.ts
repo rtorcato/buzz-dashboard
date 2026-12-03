@@ -169,7 +169,7 @@ export function turnRows(
   e: NostrEvent,
   plaintext: string,
   agent: string,
-): NewCostPoint[] {
+): Omit<NewCostPoint, "hive">[] {
   let payload: z.infer<typeof TurnSchema>;
   try {
     payload = TurnSchema.parse(JSON.parse(plaintext));
@@ -186,7 +186,7 @@ export function turnRows(
     series: e.id,
     channel: payload.channelId ?? null,
   };
-  const rows: NewCostPoint[] = [];
+  const rows: Omit<NewCostPoint, "hive">[] = [];
   const add = (
     metric: string,
     type: string,
@@ -222,7 +222,7 @@ export function turnEvent(
   e: NostrEvent,
   plaintext: string,
   agent: string,
-): NewAgentEvent | null {
+): Omit<NewAgentEvent, "hive"> | null {
   let payload: z.infer<typeof TurnSchema>;
   try {
     payload = TurnSchema.parse(JSON.parse(plaintext));

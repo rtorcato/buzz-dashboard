@@ -5,14 +5,13 @@ import { connection } from "next/server";
 import { cache } from "react";
 import { buildChannelMap, type ChannelMap } from "./channels";
 import { readServerEnv } from "./env";
-import { historyEnabled } from "./history";
+import { activeHive, historyEnabled } from "./history";
 import { type Hive, loadHive, queryAll } from "./hive";
 import {
   channelRevisions,
   listChannelAssignments,
   listProjects,
 } from "./project-store";
-import { hiveOf } from "./projects";
 import { sampleChannelMap, sampleMode } from "./sample-data";
 
 /** The dashboard identity's hex pubkey, from its private key. */
@@ -53,8 +52,8 @@ export const loadChannelMap = cache(async (): Promise<ChannelMapResult> => {
     let assignments = null;
     let projects: Awaited<ReturnType<typeof listProjects>> = [];
     let revisions: Record<string, number> = {};
-    const key = hiveOf(env.buzzRelayUrl);
-    if (historyEnabled() && key) {
+    const key = historyEnabled() ? await activeHive().catch(() => null) : null;
+    if (key) {
       try {
         [assignments, projects, revisions] = await Promise.all([
           listChannelAssignments(key),

@@ -15,7 +15,7 @@ export const json = (body: unknown, status: number) =>
 export async function ownerHive(): Promise<
   { hive: string } | { response: Response }
 > {
-  const h = registryHive();
+  const h = await registryHive();
   if ("response" in h) return h;
   try {
     await requireOwner();
