@@ -8,7 +8,7 @@
  *
  *   @import "./_jt-tokens.css";
  *   :root            { --ifm-color-primary: #F38020; --jt-accent: #F38020; }
- *   [data-theme=dark]{ --ifm-color-primary: #ff9a4d; --jt-accent: #ff9a4d; }
+ *   html[data-theme=dark]{ --ifm-color-primary: #ff9a4d; --jt-accent: #ff9a4d; }
  *
  * The default accent below is Docusaurus's neutral green — meant to be replaced.
  */
@@ -50,13 +50,13 @@
 	--jt-heading: #0a0e16;
 	--jt-text: #374253;
 	--jt-muted: #5b6675;
-	--jt-faint: #8a95a5;
+	--jt-faint: #5f6b7a;
 	--jt-muted-strong: #4b5565;
 	--jt-shadow: 0 22px 50px -26px rgba(20, 28, 44, 0.3);
 }
 
 /* ---------- Dark ---------- */
-[data-theme="dark"] {
+html[data-theme="dark"] {
 	--ifm-color-primary: #25c2a0;
 
 	--ifm-background-color: #0a0e16;
@@ -79,7 +79,7 @@
 	--jt-heading: #ffffff;
 	--jt-text: #dfe5ee;
 	--jt-muted: #94a1b4;
-	--jt-faint: #647184;
+	--jt-faint: #768397;
 	--jt-muted-strong: #aab4c3;
 	--jt-shadow: 0 30px 70px -30px rgba(0, 0, 0, 0.75);
 }
