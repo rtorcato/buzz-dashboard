@@ -7,6 +7,7 @@ import {
 	Hash,
 	HeartPulse,
 	Images,
+	Inbox,
 	Layers,
 	LayoutDashboard,
 	type LucideIcon,
@@ -15,7 +16,15 @@ import {
 import type { NeedsYouKind, View } from '@/lib/needs-you'
 
 // Overview, Projects, Media, Cost, Jobs and Channels never need the owner, so they have no count.
-export type Item = View | 'overview' | 'projects' | 'media' | 'cost' | 'channels' | 'jobs'
+export type Item =
+	| View
+	| 'overview'
+	| 'approvals'
+	| 'projects'
+	| 'media'
+	| 'cost'
+	| 'channels'
+	| 'jobs'
 
 /** The route of a view: Overview is the home at /. */
 export const viewHref = (view: Item) => (view === 'overview' ? '/' : `/${view}`)
@@ -34,6 +43,7 @@ export const VIEWS: {
 	history?: true
 }[] = [
 	{ view: 'overview', label: 'Overview', icon: LayoutDashboard },
+	{ view: 'approvals', label: 'Approvals', icon: Inbox },
 	// The registry lives in the history store, like Health and Cost (#166).
 	{ view: 'projects', label: 'Projects', icon: Layers, history: true },
 	{ view: 'agents', label: 'Agents', icon: Bot },
