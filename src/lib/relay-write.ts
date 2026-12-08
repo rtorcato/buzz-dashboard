@@ -49,6 +49,7 @@ export function checkRelayWrite(
 		owners,
 		session,
 		now,
+		problem = adminEventProblem,
 	}: {
 		/** The relay's events URL, `https://<relay host>/events`. */
 		relayUrl: string
@@ -56,6 +57,8 @@ export function checkRelayWrite(
 		/** The signed-in key under Nostr sign-in; null under a proxy. */
 		session: string | null
 		now: number
+		/** Which events this write may carry; channel admin kinds by default. */
+		problem?: (e: NostrEvent, owners: string[]) => string | null
 	}
 ): { event: NostrEvent } | { error: string; status: 400 | 401 | 403 } {
 	let raw: unknown
@@ -67,8 +70,8 @@ export function checkRelayWrite(
 	const parsed = EventSchema.strict().safeParse(raw)
 	if (!parsed.success) return { error: 'malformed event', status: 400 }
 	const e = parsed.data
-	const problem = adminEventProblem(e, owners)
-	if (problem) return { error: problem, status: 400 }
+	const why = problem(e, owners)
+	if (why) return { error: why, status: 400 }
 	if (Math.abs(now - e.created_at) > MAX_SKEW_S) {
 		return { error: 'expired', status: 401 }
 	}
