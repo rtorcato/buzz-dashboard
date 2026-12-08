@@ -128,3 +128,11 @@ describe('forwardRelayWrite', () => {
 		})
 	})
 })
+
+describe('checkRelayWrite with another event rule', () => {
+	it('uses the rule it is given', () => {
+		const r = checkRelayWrite(write(), opts({ problem: () => 'nope' }))
+		expect(r).toMatchObject({ error: 'nope', status: 400 })
+		expect('event' in checkRelayWrite(write(), opts({ problem: () => null }))).toBe(true)
+	})
+})
