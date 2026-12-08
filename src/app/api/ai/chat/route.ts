@@ -71,7 +71,9 @@ export async function POST(request: Request) {
 		return err('Enter this AI’s key again in Settings → AI.', 409)
 
 	const id = owner.via === 'nostr' ? owner.pubkey : owner.user
+	// Taken before any await, so two POSTs can't both pass the check.
 	if (running.has(id)) return err('One answer at a time.', 429)
+	running.add(id)
 
 	// Only text, capped, with token-shaped strings removed before they leave.
 	const messages: UIMessage[] = parsed.messages.map((m, i) => ({
@@ -82,10 +84,8 @@ export async function POST(request: Request) {
 			text: redactTokens(p.text.slice(0, MAX_QUESTION)),
 		})),
 	}))
-	const context = parsed.ref ? await buildContext(parsed.ref, ai.canSeeDiffs) : null
-
-	running.add(id)
 	try {
+		const context = parsed.ref ? await buildContext(parsed.ref, ai.canSeeDiffs) : null
 		const result = streamText({
 			model: languageModel(ai, key),
 			instructions: context ? `${SYSTEM}\n\n--- ITEM ---\n${context.text}` : SYSTEM,
