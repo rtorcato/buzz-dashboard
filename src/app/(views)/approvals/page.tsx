@@ -3,6 +3,7 @@ import { ExternalLink, GitBranch, Inbox, Package, Rocket } from 'lucide-react'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import type { ReactNode } from 'react'
+import { ApprovalAction } from '@/components/approval-action'
 import { GitHubConnection } from '@/components/github-connection'
 import { SourceDown } from '@/components/states'
 import { Badge } from '@/components/ui/badge'
@@ -114,9 +115,9 @@ export default async function ApprovalsPage({ searchParams }: PageProps<'/approv
 					</Link>
 				))}
 			</nav>
-			{tab === 'issues' && <IssuesTab issues={a.issues} kind={kind} />}
-			{tab === 'deploys' && <DeploysTab a={a} />}
-			{tab === 'releases' && <ReleasesTab prs={a.versionPrs} />}
+			{tab === 'issues' && <IssuesTab issues={a.issues} kind={kind} acting={Boolean(connection)} />}
+			{tab === 'deploys' && <DeploysTab a={a} acting={Boolean(connection)} />}
+			{tab === 'releases' && <ReleasesTab prs={a.versionPrs} acting={Boolean(connection)} />}
 		</div>
 	)
 }
@@ -134,7 +135,15 @@ const KIND_LABEL: Record<ApprovalKind, string> = {
 	holding: 'Holding',
 }
 
-function IssuesTab({ issues, kind }: { issues: ApprovalIssue[]; kind: KindFilter }) {
+function IssuesTab({
+	issues,
+	kind,
+	acting,
+}: {
+	issues: ApprovalIssue[]
+	kind: KindFilter
+	acting: boolean
+}) {
 	const shown = kind === 'all' ? issues : issues.filter((i) => i.kind === kind)
 	const n = (k: KindFilter) =>
 		k === 'all' ? issues.length : issues.filter((i) => i.kind === k).length
@@ -192,6 +201,7 @@ function IssuesTab({ issues, kind }: { issues: ApprovalIssue[]; kind: KindFilter
 									{KIND_LABEL[i.kind]}
 									{i.filedBy ? ` · ${i.filedBy}` : ''} · {age(i.createdAt)} ago
 								</p>
+								{acting && <IssueActions i={i} />}
 								<OpenLink href={i.url} />
 							</li>
 						))}
@@ -202,7 +212,7 @@ function IssuesTab({ issues, kind }: { issues: ApprovalIssue[]; kind: KindFilter
 	)
 }
 
-function DeploysTab({ a }: { a: Approvals }) {
+function DeploysTab({ a, acting }: { a: Approvals; acting: boolean }) {
 	if (a.deploysError) {
 		return <SourceDown source="GitHub">{a.deploysError}, so deploys can&apos;t load.</SourceDown>
 	}
@@ -221,6 +231,24 @@ function DeploysTab({ a }: { a: Approvals }) {
 								{age(d.createdAt)}
 							</p>
 						</div>
+						{acting && (
+							<>
+								<ApprovalAction
+									label="Reject"
+									icon="x"
+									variant="destructive"
+									comment="required"
+									action={{ type: 'review-deploy', repo: d.repo, runId: d.id, approve: false }}
+								/>
+								<ApprovalAction
+									label="Approve"
+									icon="check"
+									variant="default"
+									comment="optional"
+									action={{ type: 'review-deploy', repo: d.repo, runId: d.id, approve: true }}
+								/>
+							</>
+						)}
 						<OpenLink href={d.url} label="Review on GitHub" />
 					</li>
 				))}
@@ -235,7 +263,7 @@ const BUMP_CLASS: Record<VersionPr['bump'], string> = {
 	patch: '',
 }
 
-function ReleasesTab({ prs }: { prs: VersionPr[] }) {
+function ReleasesTab({ prs, acting }: { prs: VersionPr[]; acting: boolean }) {
 	if (prs.length === 0) {
 		return EMPTY(<Package className="size-5" aria-hidden />, 'No Version Packages PR is open.')
 	}
@@ -257,6 +285,22 @@ function ReleasesTab({ prs }: { prs: VersionPr[] }) {
 								<Badge className="border-warning/30 bg-warning/10 text-warning">
 									Needs your go: major
 								</Badge>
+							)}
+							{acting && p.bump === 'major' && (
+								<>
+									<ApprovalAction
+										label="No-go"
+										icon="x"
+										variant="destructive"
+										action={{ type: 'release-go', repo: p.repo, number: p.number, go: false }}
+									/>
+									<ApprovalAction
+										label="Give go"
+										icon="check"
+										variant="default"
+										action={{ type: 'release-go', repo: p.repo, number: p.number, go: true }}
+									/>
+								</>
 							)}
 							<OpenLink href={p.url} label="Changelog" />
 						</span>
@@ -292,4 +336,33 @@ function OpenLink({ href, label = 'Open' }: { href: string; label?: string }) {
 			<ExternalLink aria-hidden />
 		</a>
 	)
+}
+
+function IssueActions({ i }: { i: ApprovalIssue }) {
+	const t = { repo: i.repo, number: i.number }
+	if (i.kind === 'suggested') {
+		return (
+			<>
+				<ApprovalAction
+					label="Approve"
+					icon="check"
+					variant="default"
+					action={{ type: 'approve-issue', ...t }}
+				/>
+				<ApprovalAction label="Hold" icon="hand" action={{ type: 'hold-issue', ...t }} />
+				<ApprovalAction label="Dismiss" icon="x" action={{ type: 'dismiss-issue', ...t }} />
+			</>
+		)
+	}
+	if (i.kind === 'blocked') {
+		return (
+			<ApprovalAction
+				label="Answer"
+				icon="message"
+				comment="required"
+				action={{ type: 'answer-issue', ...t }}
+			/>
+		)
+	}
+	return <ApprovalAction label="Release hold" icon="play" action={{ type: 'release-hold', ...t }} />
 }
