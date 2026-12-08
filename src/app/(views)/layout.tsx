@@ -2,6 +2,7 @@ import { cookies } from 'next/headers'
 import type { ReactNode } from 'react'
 import { AppEffects } from '@/components/app-effects'
 import { AppSidebar } from '@/components/app-sidebar'
+import { AskProvider } from '@/components/ask-agent'
 import { CommandPalette } from '@/components/command-palette'
 import { HeaderActions } from '@/components/header-actions'
 import { NeedsYouSlot } from '@/components/needs-you-slot'
@@ -10,8 +11,9 @@ import { ProjectSwitcher } from '@/components/project-switcher'
 import { SourceDown } from '@/components/states'
 import { SidebarInset, SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import { agentSlug } from '@/lib/agents'
+import { agentSlug, agentStatus } from '@/lib/agents'
 import { loadMutes } from '@/lib/alert-store'
+import type { AskAgent } from '@/lib/ask-agent'
 import { authMode, getOwner } from '@/lib/auth'
 import { costConnected } from '@/lib/cost-source'
 import { buzzWebUrl } from '@/lib/env'
@@ -47,62 +49,73 @@ export default async function ViewsLayout({ children }: { children: ReactNode })
 	return (
 		<TooltipProvider>
 			<ProjectsProvider projects={projects}>
-				{/* The sidebar's own cookie remembers expanded or collapsed. */}
-				<SidebarProvider defaultOpen={jar.get('sidebar_state')?.value !== 'false'}>
-					<AppSidebar
-						counts={counts}
-						failing={failingViews(needsYou.rows, KIND_VIEW)}
-						history={history}
-						signIn={
-							mode && {
-								mode,
-								owner:
-									owner?.via === 'nostr' ? { via: 'nostr', npub: npubEncode(owner.pubkey) } : owner,
-							}
-						}
-					/>
-					<SidebarInset className="page-glow min-w-0">
-						<header className="sticky top-0 z-10 border-b bg-background/80 backdrop-blur">
-							<div className="mx-auto flex h-14 max-w-[1400px] items-center gap-3 px-4 sm:px-6">
-								<SidebarTrigger className="-ml-2 size-9 md:size-8" />
-								<span className="h-5 w-px bg-border" aria-hidden />
-								{projects.length > 0 && <ProjectSwitcher rows={needsYou.rows} />}
-								<CommandPalette items={paletteItems(history, hive?.agents ?? [], needsYou.rows)} />
-								<HeaderActions
-									updatedAt={needsYou.updatedAt}
-									feed={feed}
-									costToday={costToday}
-									buzzUrl={buzzWebUrl()}
-								/>
-							</div>
-						</header>
-						<main className="mx-auto w-full max-w-[1400px] flex-1 space-y-6 px-4 py-6 sm:px-6">
-							<NeedsYouSlot
-								data={needsYou}
-								now={now}
-								cleared={cleared}
-								agents={(hive?.agents ?? []).map((a) => ({
-									name: a.name,
-									picture: a.picture,
-								}))}
-								snooze={
-									mutes && {
-										mutes,
-										canEdit: owner !== null,
-										signIn: mode !== null,
-									}
+				<AskProvider
+					agents={askAgents(hive?.agents ?? [], now)}
+					channels={Object.values(hive?.channels ?? {}).sort()}
+					buzzUrl={buzzWebUrl()}
+					enabled={owner !== null}
+				>
+					{/* The sidebar's own cookie remembers expanded or collapsed. */}
+					<SidebarProvider defaultOpen={jar.get('sidebar_state')?.value !== 'false'}>
+						<AppSidebar
+							counts={counts}
+							failing={failingViews(needsYou.rows, KIND_VIEW)}
+							history={history}
+							signIn={
+								mode && {
+									mode,
+									owner:
+										owner?.via === 'nostr'
+											? { via: 'nostr', npub: npubEncode(owner.pubkey) }
+											: owner,
 								}
-							/>
-							{needsYou.failures.map((f) => (
-								<SourceDown key={f.source} source={f.source} title={f.title}>
-									{f.detail}
-								</SourceDown>
-							))}
-							{children}
-						</main>
-					</SidebarInset>
-					<AppEffects needsYou={needsYou.rows.reduce((n, r) => n + r.count, 0)} />
-				</SidebarProvider>
+							}
+						/>
+						<SidebarInset className="page-glow min-w-0">
+							<header className="sticky top-0 z-10 border-b bg-background/80 backdrop-blur">
+								<div className="mx-auto flex h-14 max-w-[1400px] items-center gap-3 px-4 sm:px-6">
+									<SidebarTrigger className="-ml-2 size-9 md:size-8" />
+									<span className="h-5 w-px bg-border" aria-hidden />
+									{projects.length > 0 && <ProjectSwitcher rows={needsYou.rows} />}
+									<CommandPalette
+										items={paletteItems(history, hive?.agents ?? [], needsYou.rows)}
+									/>
+									<HeaderActions
+										updatedAt={needsYou.updatedAt}
+										feed={feed}
+										costToday={costToday}
+										buzzUrl={buzzWebUrl()}
+									/>
+								</div>
+							</header>
+							<main className="mx-auto w-full max-w-[1400px] flex-1 space-y-6 px-4 py-6 sm:px-6">
+								<NeedsYouSlot
+									data={needsYou}
+									now={now}
+									cleared={cleared}
+									agents={(hive?.agents ?? []).map((a) => ({
+										name: a.name,
+										picture: a.picture,
+									}))}
+									snooze={
+										mutes && {
+											mutes,
+											canEdit: owner !== null,
+											signIn: mode !== null,
+										}
+									}
+								/>
+								{needsYou.failures.map((f) => (
+									<SourceDown key={f.source} source={f.source} title={f.title}>
+										{f.detail}
+									</SourceDown>
+								))}
+								{children}
+							</main>
+						</SidebarInset>
+						<AppEffects needsYou={needsYou.rows.reduce((n, r) => n + r.count, 0)} />
+					</SidebarProvider>
+				</AskProvider>
 			</ProjectsProvider>
 		</TooltipProvider>
 	)
@@ -143,6 +156,22 @@ async function readCleared() {
 		console.error('Needs you, cleared log:', err)
 		return null
 	}
+}
+
+// Who the Ask an agent picker offers. Presence comes from the message
+// timestamps the dashboard already has; it can't see task counts, so no agent
+// shows as busy until a source for that exists.
+function askAgents(agents: Agent[], now: number): AskAgent[] {
+	return agents.map((a) => {
+		const s = agentStatus(a, Math.floor(now / 1000))
+		return {
+			name: a.name,
+			picture: a.picture,
+			presence: s === 'active' || s === 'idle' ? 'online' : 'offline',
+			lastSeenAt: a.lastSeenAt,
+			home: a.homeChannel,
+		}
+	})
 }
 
 // The command palette searches what the layout already loaded: the views, the
