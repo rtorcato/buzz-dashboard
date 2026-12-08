@@ -55,6 +55,25 @@ Every variable is read on the server. Nothing is prefixed with `NEXT_PUBLIC_`,
 and the server-only modules fail the build if a client component imports them.
 The browser receives rendered pages and public media URLs only.
 
+### Your AI keys
+
+The owner can add an AI provider key in Settings → AI (#246). It is the one
+third-party secret the dashboard stores. It is encrypted with AES-256-GCM under
+a key derived from `BUZZ_PRIVATE_KEY` with its own context (`ai-key:v1`), kept
+per owner in the `settings` table, and never sent back to the browser: the page
+gets only the key's last four characters. Every AI route checks the owner, and
+the server builds the question's context itself.
+
+This protects a dump or backup of the database alone. It does **not** protect a
+backup that also includes the `hive-config` volume (where `BUZZ_PRIVATE_KEY`
+lives): with both, the keys can be decrypted. Keep the two in separate backups.
+Rotating `BUZZ_PRIVATE_KEY` makes stored keys unreadable; each AI then asks for
+its key again. Anthropic and OpenAI use fixed URLs. A custom endpoint must be
+https (Ollama may be http), may not point at link-local or cloud-metadata
+addresses, is called at the address that was checked, and is never followed
+through a redirect. The model gets no tools, and its answer renders as plain
+text. With no database or no `BUZZ_PRIVATE_KEY`, nothing is stored.
+
 Keep `.env` out of version control. The repository's `.gitignore` excludes
 `.env*` apart from `.env.example`.
 

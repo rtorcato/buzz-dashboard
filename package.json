@@ -18,6 +18,9 @@
     "db:studio": "drizzle-kit studio"
   },
   "dependencies": {
+    "@ai-sdk/anthropic": "^4.0.115",
+    "@ai-sdk/openai": "^4.0.130",
+    "@ai-sdk/react": "^4.0.196",
     "@base-ui/react": "^1.8.0",
     "@noble/curves": "^2.4.0",
     "@rtorcato/api-common": "^1.0.0",
@@ -26,6 +29,7 @@
     "@rtorcato/db-drizzle": "^0.1.0",
     "@rtorcato/js-common": "^6.0.1",
     "@rtorcato/react-common": "1.0.0-beta.2",
+    "ai": "^7.1.1",
     "aws4fetch": "^1.0.20",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.4.0",

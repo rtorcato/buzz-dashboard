@@ -1,5 +1,7 @@
 'use client'
 
+import { useChat } from '@ai-sdk/react'
+import { DefaultChatTransport } from 'ai'
 import { cn } from 'cn'
 import {
 	Check,
@@ -10,6 +12,8 @@ import {
 	KeyRound,
 	MessageSquare,
 	Paperclip,
+	Sparkles,
+	Square,
 	X,
 } from 'lucide-react'
 import {
@@ -32,6 +36,7 @@ import {
 	SheetTitle,
 } from '@/components/ui/sheet'
 import { Textarea } from '@/components/ui/textarea'
+import type { PublicAi } from '@/lib/ai-config'
 import {
 	type AskAgent,
 	type AskContext,
@@ -65,12 +70,15 @@ export type AskThread =
 
 export function AskProvider({
 	agents,
+	ais,
 	channels,
 	buzzUrl,
 	enabled,
 	children,
 }: {
 	agents: AskAgent[]
+	/** The owner's own AIs (#246): no keys, only each one's last four characters. */
+	ais: PublicAi[]
 	/** Channel names the owner is already in. */
 	channels: string[]
 	buzzUrl: string | null
@@ -99,6 +107,7 @@ export function AskProvider({
 								// A fresh item starts a fresh question.
 								key={context ? context.url : 'none'}
 								agents={agents}
+								ais={ais}
 								channels={channels}
 								buzzUrl={buzzUrl}
 								initialContext={context}
@@ -150,11 +159,13 @@ function Presence({ agent }: { agent: AskAgent }) {
 
 function AskPanel({
 	agents,
+	ais,
 	channels,
 	buzzUrl,
 	initialContext,
 }: {
 	agents: AskAgent[]
+	ais: PublicAi[]
 	channels: string[]
 	buzzUrl: string | null
 	initialContext: AskContext | null
@@ -165,6 +176,11 @@ function AskPanel({
 	const [asked, setAsked] = useState<string | null>(
 		() => suggestedAgents(agents, linked)[0]?.name ?? null
 	)
+	// Your AI (#246): with no Buzz agent linked to the item, the default AI comes first.
+	const [aiId, setAiId] = useState<string | null>(() =>
+		suggestedAgents(agents, linked).length === 0 ? (ais.find((a) => a.isDefault)?.id ?? null) : null
+	)
+	const ai = ais.find((a) => a.id === aiId) ?? null
 	const [text, setText] = useState('')
 	const [pickerOpen, setPickerOpen] = useState(false)
 	const [channel, setChannel] = useState<string | null>(null)
@@ -206,22 +222,34 @@ function AskPanel({
 				</SheetDescription>
 			</SheetHeader>
 
-			<div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-4">
+			<div
+				className={cn(
+					'flex min-h-0 flex-col gap-4 overflow-y-auto px-4 py-4',
+					ai ? 'flex-none' : 'flex-1'
+				)}
+			>
 				<AgentPicker
 					agents={ordered}
 					suggested={suggestedAgents(agents, linked)}
-					asked={agent}
+					asked={ai ? null : agent}
+					ais={ais}
+					askedAi={ai}
 					open={pickerOpen}
 					onOpen={setPickerOpen}
 					onPick={(name) => {
 						setAsked(name)
+						setAiId(null)
 						setPickerOpen(false)
 						setChannel(null)
+					}}
+					onPickAi={(id) => {
+						setAiId(id)
+						setPickerOpen(false)
 					}}
 					now={now}
 				/>
 
-				{agent?.presence === 'busy' && (
+				{!ai && agent?.presence === 'busy' && (
 					<p
 						role="status"
 						className="flex items-start gap-2 rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-warning"
@@ -232,7 +260,7 @@ function AskPanel({
 						still send.
 					</p>
 				)}
-				{agent?.presence === 'offline' && (
+				{!ai && agent?.presence === 'offline' && (
 					<OfflineNote agent={agent} agents={agents} now={now} onPick={setAsked} />
 				)}
 
@@ -254,59 +282,72 @@ function AskPanel({
 					</div>
 				)}
 
-				{thread ? (
-					<Thread thread={thread} agent={asked ?? ''} />
-				) : (
-					text === '' && (
-						<ul className="flex flex-wrap gap-2" aria-label="Suggested questions">
-							{suggestions(context).map((s) => (
-								<li key={s}>
-									<button
-										type="button"
-										onClick={() => {
-											setText(s)
-											inputRef.current?.focus()
-										}}
-										className="rounded-full border px-3 py-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
-									>
-										{s}
-									</button>
-								</li>
-							))}
-						</ul>
-					)
+				{ai ? null : (
+					<>
+						{thread ? (
+							<Thread thread={thread} agent={asked ?? ''} />
+						) : (
+							text === '' && (
+								<ul className="flex flex-wrap gap-2" aria-label="Suggested questions">
+									{suggestions(context).map((s) => (
+										<li key={s}>
+											<button
+												type="button"
+												onClick={() => {
+													setText(s)
+													inputRef.current?.focus()
+												}}
+												className="rounded-full border px-3 py-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+											>
+												{s}
+											</button>
+										</li>
+									))}
+								</ul>
+							)
+						)}
+
+						<NoSession buzzUrl={buzzUrl} />
+					</>
 				)}
-
-				<NoSession buzzUrl={buzzUrl} />
 			</div>
 
-			<div className="space-y-2 border-t px-4 py-3">
-				<p className="text-xs text-muted-foreground">
-					Posts to{' '}
-					{target ? (
-						<ChannelPicker channels={channels} value={target} onChange={setChannel} />
-					) : (
-						<span>a channel you pick in Buzz</span>
-					)}{' '}
-					as you, mentioning {agent ? agent.name : 'the agent'}.
-				</p>
-				<Textarea
-					ref={inputRef}
-					value={text}
-					onChange={(e) => {
-						setText(e.target.value)
-						setCopied(false)
-					}}
-					placeholder={agent ? `Ask ${agent.name}…` : 'Pick an agent, then ask…'}
-					aria-label="Your question"
-					className="max-h-40 min-h-20"
+			{ai ? (
+				<AiBody
+					key={`${ai.id}:${context ? context.url : 'none'}`}
+					ai={ai}
+					context={context}
+					buzzUrl={buzzUrl}
 				/>
-				<Button className="w-full" disabled={!canSend} onClick={handOff}>
-					{copied ? <Check aria-hidden /> : <Copy aria-hidden />}
-					{copied ? 'Copied. Open Buzz again' : 'Copy link and open Buzz'}
-					{buzzUrl && <ExternalLink aria-hidden />}
-				</Button>
-			</div>
+			) : (
+				<div className="space-y-2 border-t px-4 py-3">
+					<p className="text-xs text-muted-foreground">
+						Posts to{' '}
+						{target ? (
+							<ChannelPicker channels={channels} value={target} onChange={setChannel} />
+						) : (
+							<span>a channel you pick in Buzz</span>
+						)}{' '}
+						as you, mentioning {agent ? agent.name : 'the agent'}.
+					</p>
+					<Textarea
+						ref={inputRef}
+						value={text}
+						onChange={(e) => {
+							setText(e.target.value)
+							setCopied(false)
+						}}
+						placeholder={agent ? `Ask ${agent.name}…` : 'Pick an agent, then ask…'}
+						aria-label="Your question"
+						className="max-h-40 min-h-20"
+					/>
+					<Button className="w-full" disabled={!canSend} onClick={handOff}>
+						{copied ? <Check aria-hidden /> : <Copy aria-hidden />}
+						{copied ? 'Copied. Open Buzz again' : 'Copy link and open Buzz'}
+						{buzzUrl && <ExternalLink aria-hidden />}
+					</Button>
+				</div>
+			)}
 		</>
 	)
 }
@@ -315,17 +356,23 @@ function AgentPicker({
 	agents,
 	suggested,
 	asked,
+	ais,
+	askedAi,
 	open,
 	onOpen,
 	onPick,
+	onPickAi,
 	now,
 }: {
 	agents: AskAgent[]
 	suggested: AskAgent[]
 	asked: AskAgent | null
+	ais: PublicAi[]
+	askedAi: PublicAi | null
 	open: boolean
 	onOpen: (v: boolean) => void
 	onPick: (name: string) => void
+	onPickAi: (id: string) => void
 	now: number
 }) {
 	const names = new Set(suggested.map((a) => a.name))
@@ -359,7 +406,13 @@ function AgentPicker({
 				onClick={() => onOpen(!open)}
 				className="flex w-full items-center gap-2 rounded-lg border px-3 py-2 text-sm hover:bg-muted/50"
 			>
-				{asked ? (
+				{askedAi ? (
+					<>
+						<AiTile />
+						<span className="flex-1 text-left">{askedAi.name}</span>
+						<span className="text-xs text-muted-foreground">Your AI</span>
+					</>
+				) : asked ? (
 					<>
 						<Presence agent={asked} />
 						<span className="flex-1 text-left">{asked.name}</span>
@@ -371,6 +424,35 @@ function AgentPicker({
 			</button>
 			{open && (
 				<div className="max-h-64 overflow-y-auto rounded-lg border p-1">
+					{ais.length > 0 && (
+						<>
+							<p className="px-2 py-1 text-[11px] uppercase tracking-wide text-muted-foreground">
+								Your AI
+							</p>
+							<ul aria-label="Your AIs">
+								{ais.map((a) => (
+									<li key={a.id}>
+										<button
+											type="button"
+											role="option"
+											aria-current={a.id === askedAi?.id ? 'true' : undefined}
+											onClick={() => onPickAi(a.id)}
+											className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted"
+										>
+											<AiTile />
+											<span className="min-w-0 flex-1 truncate">{a.name}</span>
+											<span className="text-xs text-muted-foreground">
+												{a.rekey ? 'enter key again' : 'private to you'}
+											</span>
+										</button>
+									</li>
+								))}
+							</ul>
+						</>
+					)}
+					<p className="px-2 py-1 text-[11px] uppercase tracking-wide text-muted-foreground">
+						Buzz agents
+					</p>
 					{suggested.length > 0 && (
 						<>
 							<p className="px-2 py-1 text-[11px] uppercase tracking-wide text-muted-foreground">
@@ -495,5 +577,208 @@ function Thread({ thread, agent }: { thread: AskThread; agent: string }) {
 			<p className="text-xs font-medium">{thread.from}</p>
 			<p className="whitespace-pre-wrap">{thread.text}</p>
 		</div>
+	)
+}
+
+/** The square mark for a Your AI entry (Buzz agents get round avatars). */
+function AiTile() {
+	return (
+		<span
+			aria-hidden
+			className="grid size-5 shrink-0 place-items-center rounded-[5px] border bg-muted"
+		>
+			<Sparkles className="size-3" />
+		</span>
+	)
+}
+
+const textOf = (m: { parts: { type: string; text?: string }[] }) =>
+	m.parts.map((p) => (p.type === 'text' ? (p.text ?? '') : '')).join('')
+
+/**
+ * Your AI's answer (#246): private, streamed in the panel. Nothing goes to Buzz
+ * unless the owner presses Share, which (until posting lands, #245) copies the
+ * reply and opens Buzz. Output is plain text: no HTML, no remote images.
+ */
+function AiBody({
+	ai,
+	context,
+	buzzUrl,
+}: {
+	ai: PublicAi
+	context: AskContext | null
+	buzzUrl: string | null
+}) {
+	const ref = useMemo(
+		() => (context ? { repo: context.repo, number: context.number, kind: context.kind } : null),
+		[context]
+	)
+	const transport = useMemo(
+		() => new DefaultChatTransport({ api: '/api/ai/chat', body: { aiId: ai.id, ref } }),
+		[ai.id, ref]
+	)
+	const { messages, sendMessage, status, error, stop, clearError } = useChat({ transport })
+	const [text, setText] = useState('')
+	const [sent, setSent] = useState('')
+	const [copied, setCopied] = useState(false)
+	const end = useRef<HTMLDivElement>(null)
+	const busy = status === 'submitted' || status === 'streaming'
+	const last = [...messages].reverse().find((m) => m.role === 'assistant')
+	const reply = last ? textOf(last) : ''
+
+	// biome-ignore lint/correctness/useExhaustiveDependencies: scroll whenever the messages change
+	useEffect(() => {
+		end.current?.scrollIntoView?.({ block: 'end' })
+	}, [messages])
+	// Not reachable: the question goes back in the box so nothing is lost.
+	useEffect(() => {
+		if (error && sent) setText((t) => t || sent)
+	}, [error, sent])
+
+	const send = (q: string) => {
+		const v = q.trim()
+		if (!v || busy || ai.rekey) return
+		clearError()
+		setSent(v)
+		setText('')
+		void sendMessage({ text: v })
+	}
+
+	const share = async () => {
+		const body = `${reply}${context ? `\n\n${context.url}` : ''}`
+		try {
+			await navigator.clipboard.writeText(body)
+			setCopied(true)
+			toast.success(buzzUrl ? 'Copied. Paste it in Buzz.' : 'Copied.')
+		} catch {
+			toast.error("Couldn't copy. Select the text and copy it by hand.")
+			return
+		}
+		if (buzzUrl) window.open(buzzUrl, '_blank', 'noopener,noreferrer')
+	}
+	const copy = async () => {
+		try {
+			await navigator.clipboard.writeText(reply)
+			toast.success('Copied.')
+		} catch {
+			toast.error("Couldn't copy. Select the text and copy it by hand.")
+		}
+	}
+
+	const sees = [
+		'title, labels, body and the last 20 comments',
+		ai.canSeeDiffs && context?.kind === 'pr' ? 'and the PR diff' : null,
+	]
+		.filter(Boolean)
+		.join(' ')
+
+	return (
+		<>
+			<div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pb-4">
+				<p className="text-xs text-muted-foreground">
+					<span className="font-medium text-foreground">Private to you.</span>{' '}
+					{context
+						? `Sends ${contextRef(context)}'s ${sees}; it ${ai.destination}.`
+						: `Sends only what you type; it ${ai.destination}.`}{' '}
+					Nothing goes to Buzz unless you press Share.
+				</p>
+				{ai.rekey && (
+					<p
+						role="alert"
+						className="flex items-start gap-2 rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-warning"
+					>
+						<CircleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+						This AI’s key can’t be read. Enter it again in Settings → AI.
+					</p>
+				)}
+				{messages.length === 0 && !error && (
+					<ul className="flex flex-wrap gap-2" aria-label="Suggested questions">
+						{suggestions(context).map((q) => (
+							<li key={q}>
+								<button
+									type="button"
+									onClick={() => setText(q)}
+									className="rounded-full border px-3 py-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+								>
+									{q}
+								</button>
+							</li>
+						))}
+					</ul>
+				)}
+				<ul className="space-y-3" aria-live="polite">
+					{messages.map((m) => (
+						<li
+							key={m.id}
+							className={cn(
+								'whitespace-pre-wrap rounded-lg px-3 py-2 text-sm',
+								m.role === 'user' ? 'ml-8 bg-muted' : 'border'
+							)}
+						>
+							<span className="sr-only">{m.role === 'user' ? 'You: ' : `${ai.name}: `}</span>
+							{textOf(m)}
+						</li>
+					))}
+				</ul>
+				{status === 'submitted' && (
+					<p role="status" className="animate-pulse text-sm text-muted-foreground">
+						{ai.name} is working…
+					</p>
+				)}
+				{error && (
+					<div
+						role="alert"
+						className="space-y-1 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs"
+					>
+						<p className="flex items-center gap-2 font-medium text-destructive">
+							<CircleAlert className="size-3.5" aria-hidden />
+							Not reachable
+						</p>
+						<p className="text-muted-foreground">
+							{ai.name} didn’t answer. Nothing was sent anywhere else, and your question is still in
+							the box. Check it in Settings → AI.
+						</p>
+					</div>
+				)}
+				<div ref={end} />
+			</div>
+			<div className="space-y-2 border-t px-4 py-3">
+				{reply && !busy && (
+					<div className="flex gap-2">
+						<Button variant="outline" size="sm" onClick={copy}>
+							<Copy aria-hidden />
+							Copy
+						</Button>
+						<Button variant="outline" size="sm" onClick={share}>
+							{copied ? <Check aria-hidden /> : <ExternalLink aria-hidden />}
+							Share to Buzz
+						</Button>
+					</div>
+				)}
+				<Textarea
+					value={text}
+					onChange={(e) => setText(e.target.value.slice(0, 4000))}
+					onKeyDown={(e) => {
+						if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+							e.preventDefault()
+							send(text)
+						}
+					}}
+					placeholder={`Ask ${ai.name}…`}
+					aria-label="Your question"
+					className="max-h-40 min-h-20"
+				/>
+				{busy ? (
+					<Button className="w-full" variant="outline" onClick={() => stop()}>
+						<Square aria-hidden />
+						Stop
+					</Button>
+				) : (
+					<Button className="w-full" disabled={!text.trim() || ai.rekey} onClick={() => send(text)}>
+						Ask {ai.name}
+					</Button>
+				)}
+			</div>
+		</>
 	)
 }

@@ -266,7 +266,7 @@ export async function SourcesTab({ agents, showAll }: { agents: Agent[]; showAll
 						<BookOpen className="size-3.5" aria-hidden />
 						How cost data works
 					</a>
-					· The dashboard stays read-only either way. It never posts to Buzz or GitHub.
+					· The dashboard stays read-only either way. It never posts to Buzz or GitHub on its own; the only post is the owner’s own Ask an agent message.
 				</p>
 			</Card>
 

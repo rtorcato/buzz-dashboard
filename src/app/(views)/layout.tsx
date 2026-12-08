@@ -12,6 +12,7 @@ import { SourceDown } from '@/components/states'
 import { SidebarInset, SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { agentSlug, agentStatus } from '@/lib/agents'
+import { loadAis, toPublic } from '@/lib/ai-store'
 import { loadMutes } from '@/lib/alert-store'
 import type { AskAgent } from '@/lib/ask-agent'
 import { authMode, getOwner } from '@/lib/auth'
@@ -40,6 +41,12 @@ export default async function ViewsLayout({ children }: { children: ReactNode })
 		]
 	)
 	const { hive } = hiveResult
+	// Your AI (#246): the owner's list without keys. Anyone else gets none.
+	const ais = owner
+		? await loadAis(owner)
+				.then(toPublic)
+				.catch(() => [])
+		: []
 	const feed = hiveResult.hive ? (hiveResult.feed ?? null) : null
 	const mode = authMode()
 	const now = Date.now()
@@ -51,6 +58,7 @@ export default async function ViewsLayout({ children }: { children: ReactNode })
 			<ProjectsProvider projects={projects}>
 				<AskProvider
 					agents={askAgents(hive?.agents ?? [], now)}
+					ais={ais}
 					channels={Object.values(hive?.channels ?? {}).sort()}
 					buzzUrl={buzzWebUrl()}
 					enabled={owner !== null}
