@@ -1,4 +1,3 @@
-import { isIP } from 'node:net'
 import { z } from 'zod'
 
 // Your AI (#246), the pure rules: what an AI is, which endpoints are allowed,
@@ -83,6 +82,12 @@ export function destinationOf(kind: AiKind, baseUrl: string | null): string {
 	}
 	return `goes to ${KIND_LABEL[kind]}`
 }
+
+// Not node:net: this file is imported by client components, and the browser
+// bundle can't take Node built-ins.
+const V4 = /^(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)$/
+const isIP = (s: string): 0 | 4 | 6 =>
+	V4.test(s) ? 4 : s.includes(':') && /^[0-9a-f:.]+$/i.test(s) ? 6 : 0
 
 /** Link-local and cloud-metadata addresses, which a custom endpoint may never reach. */
 export function isBlockedIp(ip: string): boolean {
