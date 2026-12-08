@@ -4,6 +4,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import type { ReactNode } from 'react'
 import { ApprovalAction } from '@/components/approval-action'
+import { AskButton } from '@/components/ask-agent'
 import { GitHubConnection } from '@/components/github-connection'
 import { SourceDown } from '@/components/states'
 import { Badge } from '@/components/ui/badge'
@@ -201,6 +202,17 @@ function IssuesTab({
 									{KIND_LABEL[i.kind]}
 									{i.filedBy ? ` · ${i.filedBy}` : ''} · {age(i.createdAt)} ago
 								</p>
+								<AskButton
+									context={{
+										repo: i.repo,
+										number: i.number,
+										kind: 'issue',
+										label: KIND_LABEL[i.kind],
+										title: i.title,
+										url: i.url,
+										people: i.filedBy ? [i.filedBy] : [],
+									}}
+								/>
 								{acting && <IssueActions i={i} />}
 								<OpenLink href={i.url} />
 							</li>
@@ -231,6 +243,16 @@ function DeploysTab({ a, acting }: { a: Approvals; acting: boolean }) {
 								{age(d.createdAt)}
 							</p>
 						</div>
+						<AskButton
+							context={{
+								repo: d.repo,
+								number: d.number,
+								kind: 'gate',
+								label: d.workflow,
+								title: `${d.workflow} run #${d.number}`,
+								url: d.url,
+							}}
+						/>
 						{acting && (
 							<>
 								<ApprovalAction
@@ -281,6 +303,16 @@ function ReleasesTab({ prs, acting }: { prs: VersionPr[]; acting: boolean }) {
 							{p.packages.length ? ` · ${p.packages.join(', ')}` : ''}
 						</span>
 						<span className="ml-auto flex items-center gap-2">
+							<AskButton
+								context={{
+									repo: p.repo,
+									number: p.number,
+									kind: 'release',
+									label: `${p.bump} bump`,
+									title: `Version Packages #${p.number}`,
+									url: p.url,
+								}}
+							/>
 							{p.bump === 'major' && (
 								<Badge className="border-warning/30 bg-warning/10 text-warning">
 									Needs your go: major

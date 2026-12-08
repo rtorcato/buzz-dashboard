@@ -87,6 +87,10 @@ const sessionKey = (privateKey?: string) => derivedKey('buzz-dashboard:session:v
 // BUZZ_PRIVATE_KEY makes it unreadable, so it has to be set up again.
 const secretKey = (privateKey?: string) => derivedKey('buzz-dashboard:stored-secret:v1', privateKey)
 
+// A Your AI provider key (#246): its own derive context, so a stored-secret
+// value can never be swapped for an AI key or the other way round.
+export const aiKey = (privateKey?: string) => derivedKey('buzz-dashboard:ai-key:v1', privateKey)
+
 /** `plaintext` encrypted with AES-256-GCM, as "<iv>.<ciphertext>.<tag>". */
 export function encryptSecret(plaintext: string, key = secretKey()): string {
 	const iv = randomBytes(12)

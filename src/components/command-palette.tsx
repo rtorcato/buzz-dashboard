@@ -1,14 +1,23 @@
 'use client'
 
 import { cn } from 'cn'
-import { Bot, GitPullRequest, type LucideIcon, PanelsTopLeft, Search } from 'lucide-react'
+import {
+	Bot,
+	GitPullRequest,
+	type LucideIcon,
+	MessageSquare,
+	PanelsTopLeft,
+	Search,
+} from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { Fragment, type KeyboardEvent, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useAsk } from '@/components/ask-agent'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { matchItems, type PaletteItem } from '@/lib/palette'
 
 const GROUP_ICON: Record<PaletteItem['group'], LucideIcon> = {
+	Ask: MessageSquare,
 	Views: PanelsTopLeft,
 	Agents: Bot,
 	'Needs you': GitPullRequest,
@@ -18,13 +27,22 @@ const GROUP_ICON: Record<PaletteItem['group'], LucideIcon> = {
 // ⌘K open a palette over what the dashboard already loads.
 export function CommandPalette({ items }: { items: PaletteItem[] }) {
 	const router = useRouter()
+	const ask = useAsk()
 	const [open, setOpen] = useState(false)
 	const [query, setQuery] = useState('')
 	const [active, setActive] = useState(0)
 	const listId = useId()
 	const listRef = useRef<HTMLDivElement>(null)
 
-	const results = useMemo(() => matchItems(items, query), [items, query])
+	// Only the owner is offered Ask an agent (#246).
+	const all = useMemo<PaletteItem[]>(
+		() =>
+			ask.enabled
+				? [{ group: 'Ask', label: 'Ask an agent…', href: '', ask: true }, ...items]
+				: items,
+		[items, ask.enabled]
+	)
+	const results = useMemo(() => matchItems(all, query), [all, query])
 
 	useEffect(() => {
 		const onKey = (e: globalThis.KeyboardEvent) => {
@@ -49,7 +67,8 @@ export function CommandPalette({ items }: { items: PaletteItem[] }) {
 		if (!item) return
 		setOpen(false)
 		setQuery('')
-		router.push(item.href)
+		if (item.ask) ask.open(null)
+		else router.push(item.href)
 	}
 
 	const onInputKey = (e: KeyboardEvent<HTMLInputElement>) => {
