@@ -1,8 +1,9 @@
 import { cn } from 'cn'
-import { ExternalLink, Inbox, Package, Rocket } from 'lucide-react'
+import { ExternalLink, GitBranch, Inbox, Package, Rocket } from 'lucide-react'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import type { ReactNode } from 'react'
+import { GitHubConnection } from '@/components/github-connection'
 import { SourceDown } from '@/components/states'
 import { Badge } from '@/components/ui/badge'
 import { buttonVariants } from '@/components/ui/button'
@@ -15,6 +16,8 @@ import {
 	loadApprovals,
 	type VersionPr,
 } from '@/lib/approvals'
+import { getOwner } from '@/lib/auth'
+import { connectConfigured, getConnection } from '@/lib/github-connection'
 
 export const metadata: Metadata = { title: 'Approvals · Hive' }
 
@@ -27,6 +30,18 @@ type Tab = (typeof TABS)[number]
 const KINDS = ['all', 'suggested', 'blocked', 'holding'] as const
 type KindFilter = (typeof KINDS)[number]
 
+const FLASH: Record<string, string> = {
+	connected: 'GitHub connected.',
+	failed: 'GitHub connection failed. Try again.',
+	'wrong-account': 'That GitHub account is not one of the watched owners, so it was not connected.',
+}
+const flash = (v: string | string[] | undefined) =>
+	typeof v === 'string' && FLASH[v] ? (
+		<p role="status" className="rounded-md border px-3 py-2 text-sm">
+			{FLASH[v]}
+		</p>
+	) : null
+
 const short = (repo: string) => repo.split('/').pop() ?? repo
 const age = (s: number) => formatAge(Date.now() - s * 1000)
 const pick = <T extends string>(all: readonly T[], v: string | string[] | undefined, d: T): T =>
@@ -36,7 +51,11 @@ export default async function ApprovalsPage({ searchParams }: PageProps<'/approv
 	const sp = await searchParams
 	const tab: Tab = pick(TABS, sp['tab'], 'issues')
 	const kind: KindFilter = pick(KINDS, sp['kind'], 'all')
-	const result = await loadApprovals()
+	const [result, owner, connection] = await Promise.all([
+		loadApprovals(),
+		getOwner(),
+		getConnection(),
+	])
 	if (!result.approvals) {
 		return <SourceDown source="GitHub">{result.error}, so approvals can&apos;t load.</SourceDown>
 	}
@@ -48,12 +67,33 @@ export default async function ApprovalsPage({ searchParams }: PageProps<'/approv
 	}
 	return (
 		<div className="space-y-6">
-			<div>
-				<h2 className="text-2xl font-semibold tracking-tight">Approvals</h2>
-				<p className="text-sm text-muted-foreground">
-					Decisions waiting on you across watched repos. Read-only until you connect GitHub.
-				</p>
+			<div className="flex flex-wrap items-start justify-between gap-3">
+				<div>
+					<h2 className="text-2xl font-semibold tracking-tight">Approvals</h2>
+					<p className="text-sm text-muted-foreground">
+						Decisions waiting on you across watched repos. Every action runs as your own GitHub
+						account, never the bot.
+					</p>
+				</div>
+				{connection ? (
+					<GitHubConnection login={connection.login} />
+				) : owner && connectConfigured() ? (
+					<a href="/api/github/connect" className={buttonVariants({ variant: 'outline' })}>
+						<GitBranch aria-hidden />
+						Connect GitHub
+					</a>
+				) : null}
 			</div>
+			{flash(sp['github'])}
+			{!connection && (
+				<p className="text-xs text-muted-foreground">
+					{owner
+						? connectConfigured()
+							? 'GitHub is not connected, so this page is read-only.'
+							: 'Read-only: set GITHUB_OAUTH_CLIENT_ID and GITHUB_OAUTH_CLIENT_SECRET to connect GitHub.'
+						: 'Read-only. Only the owner can connect GitHub and act.'}
+				</p>
+			)}
 			<nav aria-label="Approval lists" className="flex gap-1 border-b">
 				{TABS.map((t) => (
 					<Link
