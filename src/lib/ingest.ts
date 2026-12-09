@@ -2,6 +2,7 @@ import 'server-only'
 
 import { and, eq, max } from 'drizzle-orm'
 import { runAlerts } from './alert-store'
+import { collectAvatars } from './avatar-store'
 import { loadSignerRecord } from './cost-source'
 import { readServerEnv } from './env'
 import { type GitHub, type GitHubItem, readGitHub } from './github'
@@ -42,6 +43,7 @@ import {
 // read never double-counts.
 
 const INTERVAL_MS = 60_000
+const DAY_MS = 86_400_000
 // Relay events can land a little after their created_at, so each read starts
 // this far before the newest stored message.
 const OVERLAP_S = 10 * 60
@@ -410,6 +412,24 @@ export async function startHistory() {
 		}
 	}
 	setInterval(sendAlerts, INTERVAL_MS).unref()
+
+	// Avatars no agent uses any more (#220), swept once a day.
+	let sweeping = false
+	const sweepAvatars = async () => {
+		if (sweeping || !migrated) return
+		sweeping = true
+		try {
+			const gone = await collectAvatars()
+			if (gone) console.log(`Avatars: removed ${gone} unused.`)
+		} catch (err) {
+			console.error(`Avatar sweep: ${message(err)}`)
+		} finally {
+			sweeping = false
+		}
+	}
+	setInterval(sweepAvatars, DAY_MS).unref()
+	// Once soon after start too, so a host that restarts daily still sweeps.
+	setTimeout(sweepAvatars, 5 * INTERVAL_MS).unref()
 }
 
 const message = (err: unknown) => (err instanceof Error ? err.message : String(err))
