@@ -27,6 +27,8 @@ export const ActionSchema = z.discriminatedUnion('type', [
 		type: z.literal('review-deploy'),
 		repo: target.repo,
 		runId: z.number().int().positive(),
+		/** The environments the page showed; only these are reviewed. */
+		environmentIds: z.array(z.number().int().positive()).min(1).max(20),
 		approve: z.boolean(),
 		comment: z.string().trim().max(COMMENT_MAX),
 	}),
@@ -105,6 +107,9 @@ export function githubCaller(token: string): Call {
 
 const enc = encodeURIComponent
 
+/** Author associations trusted to open a Version Packages PR. */
+const MAINTAINERS = ['OWNER', 'MEMBER', 'COLLABORATOR']
+
 async function labelChange(call: Call, repo: string, n: number, plan: LabelPlan) {
 	const issue = (await call('GET', `/repos/${repo}/issues/${n}`)) as {
 		labels?: ({ name: string } | string)[]
@@ -128,7 +133,17 @@ export async function runAction(action: Action, call: Call, owners: string[]): P
 	if (plan && 'number' in action) return labelChange(call, action.repo, action.number, plan)
 
 	if (action.type === 'answer-issue') {
-		// A comment only: no label moves.
+		// A comment only: no label moves. Like the label actions, it acts only
+		// on an issue that is still blocked, never on a PR.
+		const issue = (await call('GET', `/repos/${action.repo}/issues/${action.number}`)) as {
+			labels?: ({ name: string } | string)[]
+			pull_request?: unknown
+		}
+		if (issue.pull_request) throw new ActionError('That is a PR, not an issue', 400)
+		const names = (issue.labels ?? []).map((l) => (typeof l === 'string' ? l : l.name))
+		if (!names.includes('ai-blocked')) {
+			throw new ActionError('The issue no longer has ai-blocked; refresh', 409)
+		}
 		await call('POST', `/repos/${action.repo}/issues/${action.number}/comments`, {
 			body: action.comment,
 		})
@@ -142,8 +157,15 @@ export async function runAction(action: Action, call: Call, owners: string[]): P
 			'GET',
 			`/repos/${action.repo}/actions/runs/${action.runId}/pending_deployments`
 		)) as { environment: { id: number }; current_user_can_approve: boolean }[]
-		const envs = pending.filter((p) => p.current_user_can_approve).map((p) => p.environment.id)
-		if (!envs.length) throw new ActionError('Nothing here you can approve; refresh', 409)
+		const approvable = new Set(
+			pending.filter((p) => p.current_user_can_approve).map((p) => p.environment.id)
+		)
+		// Review exactly what the page showed: a stale page or an environment
+		// added since must not be approved behind the owner's back.
+		const envs = [...new Set(action.environmentIds)]
+		if (!envs.every((id) => approvable.has(id))) {
+			throw new ActionError('The waiting environments changed; refresh', 409)
+		}
 		await call('POST', `/repos/${action.repo}/actions/runs/${action.runId}/pending_deployments`, {
 			environment_ids: envs,
 			state: action.approve ? 'approved' : 'rejected',
@@ -151,15 +173,21 @@ export async function runAction(action: Action, call: Call, owners: string[]): P
 		})
 		return
 	}
-	// release-go: a comment on an open Version Packages PR, nothing else.
+	// release-go: a comment on an open Version Packages PR, nothing else. The
+	// title alone is not enough: the PR must come from a bot (the changesets
+	// action) or a maintainer, so anyone can't open a look-alike.
 	if (action.type !== 'release-go') throw new ActionError('Unknown action', 400)
 	const pr = (await call('GET', `/repos/${action.repo}/pulls/${action.number}`)) as {
 		title: string
 		state: string
+		author_association?: string
+		user?: { type?: string } | null
 	}
 	if (pr.state !== 'open' || !/version packages/i.test(pr.title)) {
 		throw new ActionError('That is not an open Version Packages PR', 400)
 	}
+	const trusted = pr.user?.type === 'Bot' || MAINTAINERS.includes(pr.author_association ?? '')
+	if (!trusted) throw new ActionError('That PR is not from a bot or a maintainer', 400)
 	await call('POST', `/repos/${action.repo}/issues/${action.number}/comments`, {
 		body: action.go
 			? `Go for release. The owner approved this major ${SRC}.`
