@@ -1,0 +1,84 @@
+import { z } from 'zod'
+import { HEX64_RE } from './history-schema'
+
+// The agent registry's write bodies and pure helpers (#221). The limits mirror
+// the CHECK constraints on the `agents` table (drizzle/0009_agents.sql); the
+// database stays the backstop, these give the owner a clear 400 first.
+
+export const AGENT_SLUG_RE = /^[a-z0-9][a-z0-9-]{0,62}$/
+export const AGENT_RUNTIME_RE = /^[a-z0-9][a-z0-9-]{0,31}$/
+
+/**
+ * Slugs no agent may take: `avatars` is a static route beside `[slug]`, so an
+ * agent of that slug would be shadowed by it.
+ */
+export const RESERVED_AGENT_SLUGS: ReadonlySet<string> = new Set(['avatars', 'new'])
+
+/** The body cap for agent writes: `instructions` alone may be 32,000 characters. */
+export const AGENT_WRITE_MAX_BYTES = 200_000
+
+const text = (max: number) => z.string().trim().max(max)
+
+const AgentFields = z.object({
+	name: z.string().trim().min(1).max(64),
+	role: text(120).nullable(),
+	about: text(4000).nullable(),
+	persona_line: text(200).nullable(),
+	// Not trimmed: leading indentation and trailing newlines are the author's.
+	instructions: z.string().max(32000).nullable(),
+	default_model: text(128).nullable(),
+	runtime: z
+		.string()
+		.regex(AGENT_RUNTIME_RE, 'runtime is lowercase letters, digits and dashes')
+		.nullable(),
+	home_channel_id: text(128).nullable(),
+	project_id: z.uuid().nullable(),
+	avatar_sha256: z.string().regex(HEX64_RE, 'avatar_sha256 is a 64-character hash').nullable(),
+})
+
+const Note = z.string().trim().max(500).optional()
+
+/** The body of a signed agent create; the slug is derived from the name. */
+export const NewAgentSchema = z
+	.object({
+		note: Note,
+		set: AgentFields.partial().required({ name: true }).strict(),
+	})
+	.strict()
+export type NewAgent = z.infer<typeof NewAgentSchema>
+
+/** The body of a signed agent edit; `archived` archives or unarchives. */
+export const AgentPatchSchema = z
+	.object({
+		base_revision: z.number().int().min(0),
+		note: Note,
+		set: AgentFields.extend({ archived: z.boolean() }).partial().strict().default({}),
+	})
+	.strict()
+export type AgentPatch = z.infer<typeof AgentPatchSchema>
+
+/** A slug from an agent's name: lowercase, dashes, a letter or digit first. */
+export function agentSlugFor(name: string, room = 0): string {
+	const s = name
+		.toLowerCase()
+		.replace(/[^a-z0-9]+/g, '-')
+		.replace(/^-+|-+$/g, '')
+		.slice(0, 63 - room)
+		.replace(/-+$/, '')
+	return s || 'agent'
+}
+
+/**
+ * The first free slug for `name`: the plain one, then -2, -3 and so on. A taken
+ * or reserved slug is skipped.
+ */
+export function pickAgentSlug(name: string, taken: ReadonlySet<string>): string {
+	const free = (s: string) => !taken.has(s) && !RESERVED_AGENT_SLUGS.has(s)
+	const plain = agentSlugFor(name)
+	if (free(plain)) return plain
+	for (let n = 2; ; n++) {
+		const suffix = `-${n}`
+		const candidate = `${agentSlugFor(name, suffix.length)}${suffix}`
+		if (free(candidate)) return candidate
+	}
+}
