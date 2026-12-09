@@ -79,6 +79,17 @@ async function authorizeWrite(
 	return { hive: h.hive, body, event: signed.event }
 }
 
+/** Null for a signed-in owner, else the response that refuses a read. */
+export async function ownerReadGuard(): Promise<Response | null> {
+	try {
+		await requireOwner()
+		return null
+	} catch (err) {
+		if (err instanceof OwnerRequired) return json({ error: 'owner sign-in required' }, 403)
+		throw err
+	}
+}
+
 /** The request body, or null once it passes `max` bytes (read no further). */
 async function readCapped(request: Request, max: number): Promise<Buffer | null> {
 	const declared = Number(request.headers.get('content-length'))
@@ -111,12 +122,14 @@ export async function signedWrite<S extends z.ZodType>(
 	request: Request,
 	path: string,
 	schema: S,
-	run: (hive: string, input: z.infer<S>, event: NostrEvent) => Promise<unknown>
+	run: (hive: string, input: z.infer<S>, event: NostrEvent) => Promise<unknown>,
+	/** `maxBytes` lifts the 64,000-byte body cap for records with long text. */
+	opts: { maxBytes?: number } = {}
 ): Promise<Response> {
 	const auth = await authorizeWrite(request, path, {
 		contentType: (type) => type.startsWith('application/json'),
 		unsupported: 'expected JSON',
-		maxBytes: 64_000,
+		maxBytes: opts.maxBytes ?? 64_000,
 	})
 	if ('response' in auth) return auth.response
 	let raw: unknown
