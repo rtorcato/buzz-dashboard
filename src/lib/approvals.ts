@@ -42,7 +42,41 @@ export type VersionPr = {
 	checks: string | null
 }
 
-export type WaitingDeploy = WaitingRun & { repo: string }
+export type DeployEnvironment = { id: number; name: string }
+
+export type WaitingDeploy = WaitingRun & {
+	repo: string
+	/** The environments the run waits on; empty when they couldn't be read. */
+	environments: DeployEnvironment[]
+}
+
+/** The environments a waiting run is held on, so the page can name them. */
+async function pendingEnvironments(token: string, repo: string, runId: number) {
+	if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) return []
+	try {
+		const res = await fetch(
+			`https://api.github.com/repos/${repo}/actions/runs/${runId}/pending_deployments`,
+			{
+				headers: {
+					Authorization: `Bearer ${token}`,
+					Accept: 'application/vnd.github+json',
+					'User-Agent': 'buzz-dashboard',
+				},
+				cache: 'no-store',
+				signal: AbortSignal.timeout(10_000),
+			}
+		)
+		if (!res.ok) return []
+		const json = (await res.json()) as { environment?: { id?: number; name?: string } }[]
+		return json.flatMap((p): DeployEnvironment[] =>
+			typeof p.environment?.id === 'number' && p.environment.name
+				? [{ id: p.environment.id, name: p.environment.name }]
+				: []
+		)
+	} catch {
+		return []
+	}
+}
 
 // Pickup order from the hive rules: bug-p1, fix-p1, bug-p2, fix-p2, bug-p3, fix-p3.
 const SEVERITY_ORDER = ['bug-p1', 'fix-p1', 'bug-p2', 'fix-p2', 'bug-p3', 'fix-p3']
@@ -171,9 +205,17 @@ export async function getApprovals(token: string): Promise<Approvals> {
 		.sort((a, b) => a.createdAt - b.createdAt)
 	// Waiting deployments ride on the Releases read, which already has them.
 	const rel = await loadReleases()
-	const deploys = rel.releases
+	const waiting = rel.releases
 		? rel.releases.repos.flatMap((r) => r.waiting.map((w) => ({ ...w, repo: r.repo })))
 		: []
+	const deploys = await Promise.all(
+		waiting.map(
+			async (w): Promise<WaitingDeploy> => ({
+				...w,
+				environments: await pendingEnvironments(token, w.repo, w.id),
+			})
+		)
+	)
 	return {
 		issues: sortIssues(issues),
 		deploys: deploys.sort((a, b) => a.createdAt - b.createdAt),

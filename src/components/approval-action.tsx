@@ -22,6 +22,8 @@ export type ApprovalActionProps = {
 	comment?: 'required' | 'optional'
 	/** The key the comment is sent under. */
 	commentKey?: string
+	/** A line shown in the Confirm step, saying what the action covers. */
+	note?: string
 }
 
 export function ApprovalAction({
@@ -31,6 +33,7 @@ export function ApprovalAction({
 	action,
 	comment,
 	commentKey = 'comment',
+	note,
 }: ApprovalActionProps) {
 	const router = useRouter()
 	const [open, setOpen] = useState(false)
@@ -74,6 +77,7 @@ export function ApprovalAction({
 			</Button>
 			{open && (
 				<div className="w-72 space-y-2">
+					{note && <p className="text-xs text-muted-foreground">{note}</p>}
 					<Textarea
 						value={text}
 						onChange={(e) => setText(e.target.value)}

@@ -241,6 +241,15 @@ function DeploysTab({ a, acting }: { a: Approvals; acting: boolean }) {
 							<p className="text-xs text-muted-foreground">
 								<span className="font-mono">{d.workflow}</span> run #{d.number} · waiting{' '}
 								{age(d.createdAt)}
+								{d.environments.length > 0 && (
+									<>
+										{' '}
+										on{' '}
+										<span className="font-mono">
+											{d.environments.map((e) => e.name).join(', ')}
+										</span>
+									</>
+								)}
 							</p>
 						</div>
 						<AskButton
@@ -253,21 +262,35 @@ function DeploysTab({ a, acting }: { a: Approvals; acting: boolean }) {
 								url: d.url,
 							}}
 						/>
-						{acting && (
+						{acting && d.environments.length > 0 && (
 							<>
 								<ApprovalAction
 									label="Reject"
 									icon="x"
 									variant="destructive"
 									comment="required"
-									action={{ type: 'review-deploy', repo: d.repo, runId: d.id, approve: false }}
+									note={`Rejects ${d.environments.map((e) => e.name).join(', ')}.`}
+									action={{
+										type: 'review-deploy',
+										repo: d.repo,
+										runId: d.id,
+										environmentIds: d.environments.map((e) => e.id),
+										approve: false,
+									}}
 								/>
 								<ApprovalAction
 									label="Approve"
 									icon="check"
 									variant="default"
 									comment="optional"
-									action={{ type: 'review-deploy', repo: d.repo, runId: d.id, approve: true }}
+									note={`Approves ${d.environments.map((e) => e.name).join(', ')}.`}
+									action={{
+										type: 'review-deploy',
+										repo: d.repo,
+										runId: d.id,
+										environmentIds: d.environments.map((e) => e.id),
+										approve: true,
+									}}
 								/>
 							</>
 						)}
