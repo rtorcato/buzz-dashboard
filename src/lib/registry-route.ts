@@ -24,6 +24,82 @@ export async function registryHive(): Promise<{ hive: string } | { response: Res
 	return hive ? { hive } : { response: json({ error: 'no relay configured' }, 503) }
 }
 
+type Authorized = { hive: string; body: Buffer; event: NostrEvent }
+
+/**
+ * The checks every signed write shares: the registry is on, the content type is
+ * one a cross-site form can't send, the owner is signed in, the body fits
+ * `maxBytes`, and a NIP-98 event in the Authorization header, signed by an
+ * owner key, names this exact URL and method with the body's hash. Under Nostr
+ * sign-in the event must come from the session's own key.
+ */
+async function authorizeWrite(
+	request: Request,
+	path: string,
+	opts: { contentType: (type: string) => boolean; unsupported: string; maxBytes: number }
+): Promise<Authorized | { response: Response }> {
+	const h = await registryHive()
+	if ('response' in h) return h
+	// None of these types is allowed in a cross-site form post, so each needs a
+	// CORS preflight, which nothing here answers.
+	if (!opts.contentType(request.headers.get('content-type') ?? '')) {
+		return { response: json({ error: opts.unsupported }, 415) }
+	}
+	let owner: Awaited<ReturnType<typeof requireOwner>>
+	try {
+		owner = await requireOwner()
+	} catch (err) {
+		if (err instanceof OwnerRequired) {
+			return { response: json({ error: 'owner sign-in required' }, 403) }
+		}
+		throw err
+	}
+	const origin = publicOrigin()
+	if (!origin) {
+		return { response: json({ error: 'AUTH_PUBLIC_URL is needed to sign edits' }, 503) }
+	}
+	const body = await readCapped(request, opts.maxBytes)
+	if (!body) return { response: json({ error: 'too large' }, 413) }
+	const signed = verifySignedEdit(request.headers.get('authorization'), {
+		url: `${origin}${path}`,
+		method: 'POST',
+		body,
+		owners: ownerPubkeys(),
+		now: Math.floor(Date.now() / 1000),
+	})
+	if ('error' in signed) {
+		return {
+			response: json({ error: signed.error }, signed.error === 'not the owner' ? 403 : 401),
+		}
+	}
+	// Under Nostr sign-in, the edit is signed by the key that signed in.
+	if (owner.via === 'nostr' && owner.pubkey !== signed.event.pubkey) {
+		return { response: json({ error: 'signed by a different key than the session' }, 403) }
+	}
+	return { hive: h.hive, body, event: signed.event }
+}
+
+/** The request body, or null once it passes `max` bytes (read no further). */
+async function readCapped(request: Request, max: number): Promise<Buffer | null> {
+	const declared = Number(request.headers.get('content-length'))
+	if (Number.isFinite(declared) && declared > max) return null
+	if (!request.body) return Buffer.alloc(0)
+	const chunks: Uint8Array[] = []
+	let size = 0
+	const reader = request.body.getReader()
+	for (;;) {
+		const { done, value } = await reader.read()
+		if (done) break
+		size += value.byteLength
+		if (size > max) {
+			await reader.cancel()
+			return null
+		}
+		chunks.push(value)
+	}
+	return Buffer.concat(chunks)
+}
+
 /**
  * Runs one signed registry write. The request needs the owner's session and a
  * NIP-98 event in its Authorization header, signed by an owner key (the
@@ -37,44 +113,15 @@ export async function signedWrite<S extends z.ZodType>(
 	schema: S,
 	run: (hive: string, input: z.infer<S>, event: NostrEvent) => Promise<unknown>
 ): Promise<Response> {
-	const h = await registryHive()
-	if ('response' in h) return h.response
-	// A JSON body needs a CORS preflight cross-site, which nothing here answers.
-	if (!request.headers.get('content-type')?.startsWith('application/json')) {
-		return json({ error: 'expected JSON' }, 415)
-	}
-	let owner: Awaited<ReturnType<typeof requireOwner>>
-	try {
-		owner = await requireOwner()
-	} catch (err) {
-		if (err instanceof OwnerRequired) {
-			return json({ error: 'owner sign-in required' }, 403)
-		}
-		throw err
-	}
-	const origin = publicOrigin()
-	if (!origin) {
-		return json({ error: 'AUTH_PUBLIC_URL is needed to sign edits' }, 503)
-	}
-	const body = await request.text()
-	if (body.length > 64_000) return json({ error: 'too large' }, 413)
-	const signed = verifySignedEdit(request.headers.get('authorization'), {
-		url: `${origin}${path}`,
-		method: 'POST',
-		body,
-		owners: ownerPubkeys(),
-		now: Math.floor(Date.now() / 1000),
+	const auth = await authorizeWrite(request, path, {
+		contentType: (type) => type.startsWith('application/json'),
+		unsupported: 'expected JSON',
+		maxBytes: 64_000,
 	})
-	if ('error' in signed) {
-		return json({ error: signed.error }, signed.error === 'not the owner' ? 403 : 401)
-	}
-	// Under Nostr sign-in, the edit is signed by the key that signed in.
-	if (owner.via === 'nostr' && owner.pubkey !== signed.event.pubkey) {
-		return json({ error: 'signed by a different key than the session' }, 403)
-	}
+	if ('response' in auth) return auth.response
 	let raw: unknown
 	try {
-		raw = JSON.parse(body)
+		raw = JSON.parse(auth.body.toString('utf8'))
 	} catch {
 		return json({ error: 'bad request' }, 400)
 	}
@@ -83,7 +130,33 @@ export async function signedWrite<S extends z.ZodType>(
 		return json({ error: input.error.issues[0]?.message ?? 'bad request' }, 400)
 	}
 	try {
-		return json(await run(h.hive, input.data, signed.event), 200)
+		return json(await run(auth.hive, input.data, auth.event), 200)
+	} catch (err) {
+		if (err instanceof RegistryError) return json({ error: err.message }, err.status)
+		throw err
+	}
+}
+
+/**
+ * Runs one signed binary upload (#220): the same checks as signedWrite, but
+ * the body is raw bytes (`application/octet-stream` or `image/*`, both of which
+ * need a CORS preflight) of at most `maxBytes`, and the NIP-98 payload tag is
+ * the sha256 of those bytes. `run` gets the hive, the bytes and the signed event.
+ */
+export async function signedUpload(
+	request: Request,
+	path: string,
+	maxBytes: number,
+	run: (hive: string, bytes: Buffer, event: NostrEvent) => Promise<Response>
+): Promise<Response> {
+	const auth = await authorizeWrite(request, path, {
+		contentType: (type) => /^(application\/octet-stream|image\/[a-z0-9.+-]+)\s*(;|$)/i.test(type),
+		unsupported: 'expected an image or application/octet-stream body',
+		maxBytes,
+	})
+	if ('response' in auth) return auth.response
+	try {
+		return await run(auth.hive, auth.body, auth.event)
 	} catch (err) {
 		if (err instanceof RegistryError) return json({ error: err.message }, err.status)
 		throw err

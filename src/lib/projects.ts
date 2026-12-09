@@ -27,7 +27,8 @@ const EventSchema = z.object({
 
 const tag = (tags: string[][], name: string) => tags.find((t) => t[0] === name)?.[1]
 
-export const bodyHash = (body: string) => createHash('sha256').update(body, 'utf8').digest('hex')
+export const bodyHash = (body: string | Uint8Array) =>
+	createHash('sha256').update(body).digest('hex')
 
 /**
  * Checks the signed event in an `Authorization: Nostr …` header for one write:
@@ -46,7 +47,7 @@ export function verifySignedEdit(
 		/** The full URL the event must name: the public origin plus the path. */
 		url: string
 		method: string
-		body: string
+		body: string | Uint8Array
 		owners: string[]
 		now: number
 	}
