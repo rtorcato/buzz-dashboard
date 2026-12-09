@@ -40,7 +40,7 @@ importers:
         version: 1.5.0
       '@rtorcato/db-drizzle':
         specifier: ^0.1.0
-        version: 0.1.0(drizzle-kit@0.31.11)(drizzle-orm@0.45.4(@types/pg@8.23.1)(pg@8.23.1))(pg@8.23.1)
+        version: 0.1.0(drizzle-kit@0.31.11)(drizzle-orm@0.45.4(@electric-sql/pglite@0.6.3)(@types/pg@8.23.1)(pg@8.23.1))(pg@8.23.1)
       '@rtorcato/js-common':
         specifier: ^6.0.1
         version: 6.0.1(@inquirer/prompts@8.7.4(@types/node@20.19.43))(chalk@6.0.1)(commander@15.0.0)(zod@4.6.7)
@@ -61,7 +61,7 @@ importers:
         version: 0.4.0
       drizzle-orm:
         specifier: ^0.45.4
-        version: 0.45.4(@types/pg@8.23.1)(pg@8.23.1)
+        version: 0.45.4(@electric-sql/pglite@0.6.3)(@types/pg@8.23.1)(pg@8.23.1)
       lucide-react:
         specifier: ^1.52.0
         version: 1.52.0(@types/react@19.3.0)(react@19.2.8)
@@ -99,6 +99,9 @@ importers:
       '@biomejs/biome':
         specifier: 2.6.2
         version: 2.6.2
+      '@electric-sql/pglite':
+        specifier: ^0.6.3
+        version: 0.6.3
       '@rtorcato/brand-kit':
         specifier: ^1.1.3
         version: 1.1.3(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
@@ -1523,6 +1526,9 @@ packages:
     peerDependenciesMeta:
       open-ask-ai:
         optional: true
+
+  '@electric-sql/pglite@0.6.3':
+    resolution: {integrity: sha512-iTCYXXUbH81ZxLZ2A79/pOSpVfPlP2lzxmWSCKTfvI6C6MoXuouHPl/PJwSPbvdq9YzJX+Vqp0SmsmykrUAYOQ==}
 
   '@emnapi/core@1.11.3':
     resolution: {integrity: sha512-zLpS5asjEb7lq8jYLq37N6XKaE41DIexlY1rF/z4/tIl3wo13Sqm28fRyfIsKZD+NZ8mM5RoKkpW/rBcuoSZSg==}
@@ -10114,6 +10120,8 @@ snapshots:
       - utf-8-validate
       - webpack-cli
 
+  '@electric-sql/pglite@0.6.3': {}
+
   '@emnapi/core@1.11.3':
     dependencies:
       '@emnapi/wasi-threads': 1.2.3
@@ -11056,10 +11064,10 @@ snapshots:
 
   '@rtorcato/db-common@1.5.0': {}
 
-  '@rtorcato/db-drizzle@0.1.0(drizzle-kit@0.31.11)(drizzle-orm@0.45.4(@types/pg@8.23.1)(pg@8.23.1))(pg@8.23.1)':
+  '@rtorcato/db-drizzle@0.1.0(drizzle-kit@0.31.11)(drizzle-orm@0.45.4(@electric-sql/pglite@0.6.3)(@types/pg@8.23.1)(pg@8.23.1))(pg@8.23.1)':
     dependencies:
       '@rtorcato/db-common': 1.2.0
-      drizzle-orm: 0.45.4(@types/pg@8.23.1)(pg@8.23.1)
+      drizzle-orm: 0.45.4(@electric-sql/pglite@0.6.3)(@types/pg@8.23.1)(pg@8.23.1)
     optionalDependencies:
       drizzle-kit: 0.31.11
       pg: 8.23.1
@@ -12488,8 +12496,9 @@ snapshots:
       esbuild: 0.25.12
       tsx: 4.23.15
 
-  drizzle-orm@0.45.4(@types/pg@8.23.1)(pg@8.23.1):
+  drizzle-orm@0.45.4(@electric-sql/pglite@0.6.3)(@types/pg@8.23.1)(pg@8.23.1):
     optionalDependencies:
+      '@electric-sql/pglite': 0.6.3
       '@types/pg': 8.23.1
       pg: 8.23.1
 

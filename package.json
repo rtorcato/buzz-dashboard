@@ -48,6 +48,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.2",
+    "@electric-sql/pglite": "^0.6.3",
     "@rtorcato/brand-kit": "^1.1.3",
     "@rtorcato/repo-ai": "^3.9.0",
     "@rtorcato/repo-tooling": "^6.1.1",

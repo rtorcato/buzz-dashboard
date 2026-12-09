@@ -3,7 +3,9 @@ import {
 	type AnyPgColumn,
 	boolean,
 	check,
+	customType,
 	doublePrecision,
+	foreignKey,
 	index,
 	integer,
 	jsonb,
@@ -11,6 +13,7 @@ import {
 	primaryKey,
 	text,
 	timestamp,
+	unique,
 	uniqueIndex,
 	uuid,
 } from 'drizzle-orm/pg-core'
@@ -394,6 +397,10 @@ export const registryRevisions = pgTable(
 			onDelete: 'restrict',
 		}),
 		channelId: text('channel_id'),
+		/** #217: set on an agent record's edits; project_id and channel_id are then null. */
+		agentId: uuid('agent_id').references((): AnyPgColumn => agents.id, {
+			onDelete: 'restrict',
+		}),
 		revision: integer('revision').notNull(),
 		signerPubkey: text('signer_pubkey').notNull(),
 		note: text('note'),
@@ -410,13 +417,183 @@ export const registryRevisions = pgTable(
 		uniqueIndex('registry_revisions_channel_rev_uq')
 			.on(t.hive, t.channelId, t.revision)
 			.where(sql`${t.channelId} IS NOT NULL`),
+		uniqueIndex('registry_revisions_agent_rev_uq')
+			.on(t.agentId, t.revision)
+			.where(sql`${t.agentId} IS NOT NULL`),
 		index('registry_revisions_hive_time_idx').on(t.hive, t.createdAt.desc()),
 		check('registry_revisions_event_id_ck', sql`${t.eventId} ~ '^[0-9a-f]{64}$'`),
+		// #217: a revision is about a project or channel, or about one agent alone.
 		check(
 			'registry_revisions_target_ck',
-			sql`${t.projectId} IS NOT NULL OR ${t.channelId} IS NOT NULL`
+			sql`(${t.agentId} IS NULL AND (${t.projectId} IS NOT NULL OR ${t.channelId} IS NOT NULL)) OR (${t.agentId} IS NOT NULL AND ${t.projectId} IS NULL AND ${t.channelId} IS NULL)`
 		),
 	]
 )
 
 export type Project = typeof projects.$inferSelect
+
+// The agent registry (#217, to Devastator's schema on #217 and its deltas on
+// #219). The record is the source of truth for an agent; its identities on
+// each platform hang off it. Like projects: `hive` is in every key, records
+// are archived and never deleted, and each signed edit bumps `revision` and
+// writes a registry_revisions row.
+
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({
+	dataType: () => 'bytea',
+})
+
+/** `col` is NULL or at most `n` characters. A CHECK lets NULL through. */
+const maxLen = (col: AnyPgColumn, n: number) =>
+	sql`${col} IS NULL OR char_length(${col}) <= ${sql.raw(String(n))}`
+
+export const AGENT_SLUG_RE = /^[a-z0-9][a-z0-9-]{0,62}$/
+export const PLATFORM_RE = /^[a-z0-9][a-z0-9-]{0,31}$/
+export const HEX64_RE = /^[0-9a-f]{64}$/
+export const AVATAR_SIZE_PX = 512
+export const AVATAR_MAX_BYTES = 1_048_576
+
+// Content-addressed avatar bytes. The server normalises every upload to a
+// 512x512 PNG before hashing. Keyed by (hive, sha256) so one community's
+// upload never satisfies or is collected for another's.
+export const agentAvatars = pgTable(
+	'agent_avatars',
+	{
+		hive: hive(),
+		sha256: text('sha256').notNull(),
+		bytes: bytea('bytes').notNull(),
+		byteSize: integer('byte_size').notNull(),
+		width: integer('width').notNull(),
+		height: integer('height').notNull(),
+		createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+	},
+	(t) => [
+		primaryKey({ name: 'agent_avatars_hive_sha256_pk', columns: [t.hive, t.sha256] }),
+		check('agent_avatars_sha256_ck', sql`${t.sha256} ~ '^[0-9a-f]{64}$'`),
+		check(
+			'agent_avatars_size_ck',
+			sql`${t.byteSize} = octet_length(${t.bytes}) AND ${t.byteSize} <= 1048576`
+		),
+		check('agent_avatars_dims_ck', sql`${t.width} = 512 AND ${t.height} = 512`),
+	]
+)
+
+export const agents = pgTable(
+	'agents',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		hive: hive(),
+		/** URL key and export filename. */
+		slug: text('slug').notNull(),
+		/** The Desktop "Name" field. */
+		name: text('name').notNull(),
+		/** The short description. */
+		role: text('role'),
+		/** The kind-0 About. */
+		about: text('about'),
+		personaLine: text('persona_line'),
+		/** The Desktop instructions box. Free text: never secrets. */
+		instructions: text('instructions'),
+		/** Free text, so a new model needs no migration. */
+		defaultModel: text('default_model'),
+		runtime: text('runtime'),
+		/** Buzz channel id; the relay owns channels, so no FK. */
+		homeChannelId: text('home_channel_id'),
+		projectId: uuid('project_id').references((): AnyPgColumn => projects.id, {
+			onDelete: 'set null',
+		}),
+		avatarSha256: text('avatar_sha256'),
+		/** 0 = created or imported; each signed edit bumps it. */
+		revision: integer('revision').notNull().default(0),
+		archivedAt: timestamp('archived_at', { withTimezone: true }),
+		createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+		updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+	},
+	(t) => [
+		// The composite FK target for agent_platform_links. A table constraint,
+		// not an index, so it exists before the FK that needs it is created.
+		unique('agents_hive_id_uq').on(t.hive, t.id),
+		uniqueIndex('agents_hive_slug_uq').on(t.hive, t.slug),
+		// Two live agents can't share a name: import and drift match on it.
+		uniqueIndex('agents_hive_live_name_uq')
+			.on(t.hive, sql`lower(${t.name})`)
+			.where(sql`${t.archivedAt} IS NULL`),
+		index('agents_hive_live_idx').on(t.hive, t.name).where(sql`${t.archivedAt} IS NULL`),
+		foreignKey({
+			name: 'agents_avatar_fk',
+			columns: [t.hive, t.avatarSha256],
+			foreignColumns: [agentAvatars.hive, agentAvatars.sha256],
+		}).onDelete('restrict'),
+		check('agents_slug_ck', sql`${t.slug} ~ '^[a-z0-9][a-z0-9-]{0,62}$'`),
+		check('agents_name_ck', sql`char_length(${t.name}) BETWEEN 1 AND 64`),
+		check('agents_role_ck', maxLen(t.role, 120)),
+		check('agents_about_ck', maxLen(t.about, 4000)),
+		check('agents_persona_line_ck', maxLen(t.personaLine, 200)),
+		check('agents_instructions_ck', maxLen(t.instructions, 32000)),
+		check('agents_default_model_ck', maxLen(t.defaultModel, 128)),
+		check(
+			'agents_runtime_ck',
+			sql`${t.runtime} IS NULL OR ${t.runtime} ~ '^[a-z0-9][a-z0-9-]{0,31}$'`
+		),
+		check('agents_home_channel_ck', maxLen(t.homeChannelId, 128)),
+		check(
+			'agents_avatar_ck',
+			sql`${t.avatarSha256} IS NULL OR ${t.avatarSha256} ~ '^[0-9a-f]{64}$'`
+		),
+	]
+)
+
+/** The platform profile last confirmed in sync with the record. */
+export type AgentSyncedProfile = {
+	name?: string
+	about?: string
+	picture_url?: string
+	avatar_sha256?: string | null
+}
+
+// An agent record's identities, one live link per platform. Buzz links store
+// the hex pubkey, never an npub. A replaced identity is retired, not deleted.
+export const agentPlatformLinks = pgTable(
+	'agent_platform_links',
+	{
+		hive: hive(),
+		agentId: uuid('agent_id').notNull(),
+		platform: text('platform').notNull(),
+		externalId: text('external_id').notNull(),
+		/** The owner pubkey that linked it. */
+		linkedBy: text('linked_by').notNull(),
+		linkedAt: timestamp('linked_at', { withTimezone: true }).defaultNow().notNull(),
+		retiredAt: timestamp('retired_at', { withTimezone: true }),
+		synced: jsonb('synced').$type<AgentSyncedProfile>(),
+		syncedAt: timestamp('synced_at', { withTimezone: true }),
+	},
+	(t) => [
+		primaryKey({
+			name: 'agent_platform_links_pk',
+			columns: [t.hive, t.platform, t.externalId],
+		}),
+		// A link can't sit in a different community from its agent.
+		foreignKey({
+			name: 'agent_platform_links_agent_fk',
+			columns: [t.hive, t.agentId],
+			foreignColumns: [agents.hive, agents.id],
+		}).onDelete('cascade'),
+		uniqueIndex('agent_platform_links_live_uq')
+			.on(t.agentId, t.platform)
+			.where(sql`${t.retiredAt} IS NULL`),
+		index('agent_platform_links_agent_idx').on(t.agentId),
+		check('agent_platform_links_platform_ck', sql`${t.platform} ~ '^[a-z0-9][a-z0-9-]{0,31}$'`),
+		check('agent_platform_links_external_id_ck', sql`${t.externalId} ~ '^[[:graph:]]{1,128}$'`),
+		check(
+			'agent_platform_links_buzz_ck',
+			sql`${t.platform} <> 'buzz' OR ${t.externalId} ~ '^[0-9a-f]{64}$'`
+		),
+		check('agent_platform_links_linked_by_ck', sql`${t.linkedBy} ~ '^[0-9a-f]{64}$'`),
+	]
+)
+
+export type Agent = typeof agents.$inferSelect
+export type NewAgent = typeof agents.$inferInsert
+export type AgentAvatar = typeof agentAvatars.$inferSelect
+export type NewAgentAvatar = typeof agentAvatars.$inferInsert
+export type AgentPlatformLink = typeof agentPlatformLinks.$inferSelect
+export type NewAgentPlatformLink = typeof agentPlatformLinks.$inferInsert
