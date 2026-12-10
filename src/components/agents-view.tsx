@@ -20,6 +20,7 @@ import {
 import Link from 'next/link'
 import { type ReactNode, useState, ViewTransition } from 'react'
 import { DriftChip, DriftStrip, HostChip, hasDrift, primaryHost } from '@/components/agent-hosts'
+import { ImportDialog, ImportMenu } from '@/components/import-agents-dialog'
 import { AnimatedNumber } from '@/components/motion-primitives/animated-number'
 import { SourceBadge } from '@/components/source-badge'
 import { Button } from '@/components/ui/button'
@@ -128,6 +129,8 @@ export function AgentsView({
 }) {
 	const settings = useSettings()
 	const [bannerGone, setBannerGone] = useState(false)
+	// The Import from… dialog (#226), opened from the header menu or the empty-registry banner.
+	const [importOpen, setImportOpen] = useState(false)
 	// A pick on this page wins over the saved default until the page reloads.
 	const [filterPick, setFilter] = useState<Filter | null>(null)
 	const [sortPick, setSort] = useState<Sort | null>(null)
@@ -244,6 +247,7 @@ export function AgentsView({
 
 			<div className="flex flex-wrap items-center gap-2">
 				<h2 className="mr-auto text-lg font-semibold">Agents</h2>
+				{roster && <ImportMenu onPick={() => setImportOpen(true)} />}
 				{roster && (
 					<Button className="h-11 sm:h-9" render={<Link href="/agents/new" />}>
 						<Plus aria-hidden />
@@ -287,14 +291,19 @@ export function AgentsView({
 						<Download className="size-3.5" aria-hidden />
 					</span>
 					<div className="min-w-60 flex-1">
-						<p className="font-semibold">Import your {agents.length} agents into the dashboard</p>
+						<p className="font-semibold">Start by importing your {agents.length} Buzz agents</p>
 						<p className="text-muted-foreground">
 							Copies each one&apos;s name, About and picture from its relay profile, so the
-							dashboard holds the record from now on. Nothing on the relay changes.
+							dashboard holds the record from now on. Nothing on the relay changes. Import from…
+							stays in the header, so you can run it again any time.
 						</p>
 					</div>
 					<Button variant="outline" className="h-11 sm:h-9" onClick={() => setBannerGone(true)}>
 						Not now
+					</Button>
+					<Button className="h-11 sm:h-9" onClick={() => setImportOpen(true)}>
+						<Download aria-hidden />
+						Review and import
 					</Button>
 				</Card>
 			)}
@@ -326,6 +335,7 @@ export function AgentsView({
 					{showUnlinked && unlinked.map((e) => <RecordCard key={e.slug} entry={e} />)}
 				</div>
 			)}
+			{roster && <ImportDialog open={importOpen} onOpenChange={setImportOpen} />}
 		</>
 	)
 }

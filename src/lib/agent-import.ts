@@ -34,6 +34,10 @@ export type ImportStatus = 'new' | 'differs' | 'up_to_date' | 'collision' | 'arc
 export type ImportItem = {
 	pubkey: string
 	name: string
+	/** The relay picture URL, for the dialog's row face; null when there is none. */
+	picture: string | null
+	/** Whether the relay profile has an About, so the dialog can say "No profile yet". */
+	hasAbout: boolean
 	status: ImportStatus
 	/** The record this agent is linked to, for differs, up_to_date and archived. */
 	slug: string | null
@@ -76,7 +80,15 @@ export function classify(relay: RelayAgent[], records: Existing[]): ImportItem[]
 	return relay
 		.toSorted((a, b) => a.name.localeCompare(b.name))
 		.map((agent): ImportItem => {
-			const base = { pubkey: agent.pubkey, name: agent.name, slug: null, diff: [], reason: null }
+			const base = {
+				pubkey: agent.pubkey,
+				name: agent.name,
+				picture: agent.picture,
+				hasAbout: agent.about.length > 0,
+				slug: null,
+				diff: [],
+				reason: null,
+			}
 			const rec = byPubkey.get(agent.pubkey)
 			if (rec) {
 				if (rec.archived_at) {
