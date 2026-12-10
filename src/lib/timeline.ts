@@ -1,4 +1,4 @@
-import { KIND_RE } from './event-ingest'
+import { KIND_RE, PLATFORM_RE } from './event-ingest'
 import type { HistoryEvent, NewEventRow } from './history-schema'
 import type { FeedItem } from './hive'
 
@@ -35,6 +35,8 @@ export type Filters = {
 	agent: string | null
 	/** "ingest": events agents posted to /api/events (#199). */
 	source: Source | null
+	/** #210: one outside platform, e.g. "claude-code"; implies source "ingest". */
+	platform: string | null
 	type: EventType | null
 	/** #199: one event kind, e.g. "failed_turn"; an open set, so a URL param. */
 	kind: string | null
@@ -47,11 +49,14 @@ const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v : null)
 
 /** The filters from the page's search params; anything unknown is dropped. */
 export function parseFilters(p: Record<string, string | string[] | undefined>): Filters {
+	const platform =
+		typeof p['platform'] === 'string' && PLATFORM_RE.test(p['platform']) ? p['platform'] : null
 	return {
 		q: str(p['q'])?.trim() ?? '',
 		repo: str(p['repo']),
 		agent: str(p['agent']),
-		source: pick(p['source'], ['github', 'buzz', 'ingest']),
+		source: platform ? 'ingest' : pick(p['source'], ['github', 'buzz', 'ingest']),
+		platform,
 		type: pick(p['type'], Object.keys(TYPES) as EventType[]),
 		kind: typeof p['kind'] === 'string' && KIND_RE.test(p['kind']) ? p['kind'] : null,
 		range: pick(p['range'], Object.keys(RANGES) as Range[]) ?? DEFAULT_RANGE,

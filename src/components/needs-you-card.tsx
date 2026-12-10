@@ -24,6 +24,7 @@ import { LocalTime } from '@/components/local-time'
 import { NeedsYouHistory } from '@/components/needs-you-history'
 import { useProjectFilter } from '@/components/project-context'
 import { SnoozeMenu } from '@/components/snooze-menu'
+import { SourceBadge } from '@/components/source-badge'
 import { Card } from '@/components/ui/card'
 import { formatAge } from '@/lib/age'
 import { type Mutes, rowMute } from '@/lib/alerts'
@@ -138,6 +139,10 @@ export function NeedsYouCard({
 		row,
 		mute: row.keys && snooze ? rowMute(row.keys, snooze.mutes, now) : null,
 	}))
+	// Badges earn their space once a source other than Buzz and GitHub reports (#210).
+	const multiSource = data.rows.some(
+		(r) => r.source && r.source !== 'buzz' && r.source !== 'github'
+	)
 	const snoozed = rows.flatMap((r) => (r.mute?.until ? [r.mute.until] : []))
 	const [firstSnooze] = snoozed
 	const acked = rows.filter((r) => r.mute && r.mute.until === null).length
@@ -172,7 +177,7 @@ export function NeedsYouCard({
 					return (
 						<li key={`${row.kind}:${row.title}`} className="flex items-center">
 							<Link
-								href={withProject(`/${view}`, scope?.slugs ?? [])}
+								href={row.href ?? withProject(`/${view}`, scope?.slugs ?? [])}
 								className="flex min-h-11 min-w-0 flex-1 items-center gap-3 px-4 py-3 outline-none hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 sm:px-6"
 							>
 								<span
@@ -181,7 +186,10 @@ export function NeedsYouCard({
 									<Icon className="size-4" aria-hidden />
 								</span>
 								<div className="min-w-0 flex-1">
-									<p className={`font-medium ${dim}`}>{row.title}</p>
+									<p className={`flex items-center gap-2 font-medium ${dim}`}>
+										{row.title}
+										{multiSource && row.source && <SourceBadge platform={row.source} />}
+									</p>
 									<p className="truncate text-sm text-muted-foreground">
 										{row.detail}
 										{row.kind !== 'paused' ? (

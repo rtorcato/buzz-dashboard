@@ -147,6 +147,8 @@ export const platformByKey = (key: string): Platform | undefined =>
 /** A display name for any platform key, catalog or custom. */
 export function platformName(key: string): string {
 	if (key === BUZZ_PLATFORM.key) return BUZZ_PLATFORM.name
+	// Not an agent platform: where Needs you's PRs and releases come from.
+	if (key === 'github') return 'GitHub'
 	return platformByKey(key)?.name ?? key
 }
 

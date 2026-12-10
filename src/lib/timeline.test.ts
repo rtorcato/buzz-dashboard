@@ -51,10 +51,15 @@ describe('parseFilters', () => {
 			repo: 'o/r',
 			agent: null,
 			source: 'buzz',
+			platform: null,
 			type: 'prs',
 			kind: null,
 			range: '30d',
 		})
+		// A platform implies the ingest source; a bad key is dropped.
+		const p = parseFilters({ source: 'github', platform: 'claude-code' })
+		expect([p.source, p.platform]).toEqual(['ingest', 'claude-code'])
+		expect(parseFilters({ platform: 'Not Valid!' }).platform).toBeNull()
 		const junk = parseFilters({ source: 'gitlab', type: 'x', range: '1y' })
 		expect([junk.source, junk.type, junk.range]).toEqual([null, null, '14d'])
 	})

@@ -5,6 +5,7 @@ import { where } from '@rtorcato/db-common'
 import { toDrizzleWhere } from '@rtorcato/db-drizzle'
 import { createDb, type DbHandle } from '@rtorcato/db-drizzle/connection'
 import {
+	type AnyColumn,
 	and,
 	count,
 	desc,
@@ -40,6 +41,7 @@ import {
 	needsYouLog,
 	settings,
 } from './history-schema'
+import type { OutsideAgentRow } from './outside-agents'
 
 // The optional history store (#39). Without DATABASE_URL the dashboard is the
 // live-only view: historyEnabled() is false and nothing here opens a
@@ -792,6 +794,74 @@ export async function healthBuckets(
 		...r,
 		last: r.last ? Math.floor(r.last.getTime() / 1000) : r.slot,
 	}))
+}
+
+/** The window the hub's outside agents are read over. */
+export const OUTSIDE_WINDOW_DAYS = 7
+
+/**
+ * Every agent outside Buzz that posted to /api/events since `since`, one row
+ * each: its newest event, and its turns and failed turns in the last hour
+ * (#210). The source of the hub's per-source health.
+ */
+export async function outsideAgentRows(
+	since: Date,
+	now: Date,
+	hive?: string
+): Promise<OutsideAgentRow[]> {
+	const hourAgo = new Date(now.getTime() - 3600_000)
+	const newest = (col: SQL | AnyColumn) =>
+		sql<string>`(array_agg(${col} order by ${events.at} desc))[1]`
+	const rows = await historyDb()
+		.select({
+			platform: events.platform,
+			agentId: events.agentId,
+			name: newest(events.actor),
+			events: count(),
+			last: max(events.at),
+			lastKind: newest(events.kind),
+			lastTitle: newest(sql`coalesce(${events.title}, '')`),
+			hourTurns:
+				sql<number>`count(*) filter (where ${events.kind} = 'turn' and ${events.at} >= ${hourAgo})`.mapWith(
+					Number
+				),
+			hourFailed:
+				sql<number>`count(*) filter (where ${events.kind} = 'failed_turn' and ${events.at} >= ${hourAgo})`.mapWith(
+					Number
+				),
+			failedSince: sql<Date | null>`min(${events.at}) filter (where ${events.kind} = 'failed_turn' and ${events.at} >= ${hourAgo})`,
+		})
+		.from(events)
+		.where(
+			and(
+				eq(events.hive, hive ?? (await activeHive())),
+				eq(events.source, 'ingest'),
+				gte(events.at, since),
+				isNotNull(events.platform),
+				isNotNull(events.agentId)
+			)
+		)
+		.groupBy(events.platform, events.agentId)
+	return rows.flatMap((r): OutsideAgentRow[] =>
+		r.platform && r.agentId && r.last
+			? [
+					{
+						platform: r.platform,
+						agentId: r.agentId,
+						name: r.name || r.agentId,
+						events: r.events,
+						last: Math.floor(r.last.getTime() / 1000),
+						lastKind: r.lastKind,
+						lastTitle: r.lastTitle,
+						hourTurns: r.hourTurns,
+						hourFailed: r.hourFailed,
+						failedSince: r.failedSince
+							? Math.floor(new Date(r.failedSince).getTime() / 1000)
+							: null,
+					},
+				]
+			: []
+	)
 }
 
 export type { HistoryEvent } from './history-schema'
