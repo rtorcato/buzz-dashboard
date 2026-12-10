@@ -3,6 +3,7 @@ import { notFound, redirect } from 'next/navigation'
 import type { RelayConfigTarget } from '@/components/agent-config-edit'
 import { AgentDetail, type AgentPr } from '@/components/agent-detail'
 import { agentHosts } from '@/lib/agent-drift'
+import { loadOwnerRoster } from '@/lib/agent-roster'
 import { byDay, findAgent, runtimeFor } from '@/lib/agents'
 import { authMode, getOwner, ownerPubkeys } from '@/lib/auth'
 import { relayHttpBase } from '@/lib/buzz-dm'
@@ -46,6 +47,9 @@ export default async function AgentPage({ params }: Props) {
 	const activity = await getActivity(found.agent.pubkeys).catch(() => null)
 	const now = Math.floor(Date.now() / 1000)
 	const agent = found.agent
+	const roster = owner ? await loadOwnerRoster() : null
+	const recordSlug =
+		roster?.find((e) => e.pubkey !== null && agent.pubkeys.includes(e.pubkey))?.slug ?? null
 	const days = dayStarts(new Date(now * 1000), 30)
 	const turns = source
 		? await healthBuckets(
@@ -112,6 +116,7 @@ export default async function AgentPage({ params }: Props) {
 			turns={turns}
 			prs={github ? prs : null}
 			buzzUrl={buzzWebUrl()}
+			recordSlug={recordSlug}
 		/>
 	)
 }
