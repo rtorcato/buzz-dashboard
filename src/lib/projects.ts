@@ -173,8 +173,8 @@ export type ChannelAssignment = z.infer<typeof ChannelAssignmentSchema>
 export class RegistryError extends Error {
 	constructor(
 		message: string,
-		/** 400 bad input, 404 missing, 409 conflict. */
-		readonly status: 400 | 404 | 409
+		/** 400 bad input, 404 missing, 409 conflict, 502 the relay could not be read. */
+		readonly status: 400 | 404 | 409 | 502
 	) {
 		super(message)
 	}
