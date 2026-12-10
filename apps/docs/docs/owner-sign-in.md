@@ -25,6 +25,8 @@ AUTH_PUBLIC_URL=https://hive.example.com
 BUZZ_OWNER_PUBKEY=<owner-hex>
 ```
 
+Signed in this way, **Ask an agent** can also post your question to Buzz as you. The same extension signs it in your browser and sends it to the relay; the dashboard server never sees the text, the reply or your key. The extension's key must be the one you signed in with. See [Security](./security.md#ask-an-agent-posts-as-you-from-your-browser).
+
 The session is signed with a key derived from `BUZZ_PRIVATE_KEY`, so changing that key signs everyone out. Removing a key from `BUZZ_OWNER_PUBKEY` ends its session on the next request.
 
 ## Behind an authenticating proxy (`AUTH_MODE=proxy`)

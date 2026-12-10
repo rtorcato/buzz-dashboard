@@ -74,6 +74,16 @@ addresses, is called at the address that was checked, and is never followed
 through a redirect. The model gets no tools, and its answer renders as plain
 text. With no database or no `BUZZ_PRIVATE_KEY`, nothing is stored.
 
+### Ask an agent posts as the owner, in the browser
+
+The Ask an agent panel (#246) posts a Buzz message only with the owner's own
+NIP-07 extension, in the owner's browser, over a direct WebSocket to the relay.
+The server never sees the text, the reply or a key, and `BUZZ_PRIVATE_KEY` is
+never an owner key. The panel may ask the extension for kinds 9 and 22242
+only (`src/lib/ask-sign.ts`, pinned by a test), every send starts from a key
+press, the relay decides who may post where, and replies are accepted only with
+a valid signature from the asked agent.
+
 Keep `.env` out of version control. The repository's `.gitignore` excludes
 `.env*` apart from `.env.example`.
 

@@ -17,7 +17,7 @@ import { loadMutes } from '@/lib/alert-store'
 import type { AskAgent } from '@/lib/ask-agent'
 import { authMode, getOwner } from '@/lib/auth'
 import { costConnected } from '@/lib/cost-source'
-import { buzzWebUrl } from '@/lib/env'
+import { buzzWebUrl, readServerEnv } from '@/lib/env'
 import { clearedSince, costSince, historyEnabled } from '@/lib/history'
 import { type Agent, loadHive } from '@/lib/hive'
 import { countsByView, getNeedsYou, KIND_VIEW, type NeedsYouRow } from '@/lib/needs-you'
@@ -62,6 +62,9 @@ export default async function ViewsLayout({ children }: { children: ReactNode })
 					channels={Object.values(hive?.channels ?? {}).sort()}
 					buzzUrl={buzzWebUrl()}
 					enabled={owner !== null}
+					relayUrl={owner?.via === 'nostr' ? relayWsUrl() : null}
+					ownerPubkey={owner?.via === 'nostr' ? owner.pubkey : null}
+					channelIds={owner ? (hive?.channels ?? {}) : {}}
 				>
 					{/* The sidebar's own cookie remembers expanded or collapsed. */}
 					<SidebarProvider defaultOpen={jar.get('sidebar_state')?.value !== 'false'}>
@@ -166,6 +169,19 @@ async function readCleared() {
 	}
 }
 
+// The relay's websocket address for the owner's browser to post to (#246), or
+// null when the env doesn't hold a ws(s) URL.
+function relayWsUrl(): string | null {
+	try {
+		// As configured, so the AUTH `relay` tag matches what the server signs.
+		const raw = readServerEnv().buzzRelayUrl
+		const url = new URL(raw)
+		return url.protocol === 'wss:' || url.protocol === 'ws:' ? raw : null
+	} catch {
+		return null
+	}
+}
+
 // Who the Ask an agent picker offers. Presence comes from the message
 // timestamps the dashboard already has; it can't see task counts, so no agent
 // shows as busy until a source for that exists.
@@ -178,6 +194,7 @@ function askAgents(agents: Agent[], now: number): AskAgent[] {
 			presence: s === 'active' || s === 'idle' ? 'online' : 'offline',
 			lastSeenAt: a.lastSeenAt,
 			home: a.homeChannel,
+			pubkeys: a.pubkeys,
 		}
 	})
 }
