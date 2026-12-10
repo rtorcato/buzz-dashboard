@@ -3,7 +3,9 @@ import { notFound, redirect } from 'next/navigation'
 import type { RelayConfigTarget } from '@/components/agent-config-edit'
 import { AgentDetail, type AgentPr } from '@/components/agent-detail'
 import { agentHosts } from '@/lib/agent-drift'
+import { getAgent } from '@/lib/agent-records'
 import { loadOwnerRoster } from '@/lib/agent-roster'
+import { loadSync } from '@/lib/agent-sync-data'
 import { byDay, findAgent, runtimeFor } from '@/lib/agents'
 import { authMode, getOwner, ownerPubkeys } from '@/lib/auth'
 import { relayHttpBase } from '@/lib/buzz-dm'
@@ -14,6 +16,7 @@ import { healthSource } from '@/lib/health-data'
 import { healthBuckets } from '@/lib/history'
 import { dayStarts, getActivity, loadHive, windowStart } from '@/lib/hive'
 import { turnSeries } from '@/lib/overview'
+import { registryHive } from '@/lib/registry-route'
 import { relaySelf } from '@/lib/relay-info'
 import { loadHostFeeds, loadStatusFeed } from '@/lib/status-feed'
 
@@ -50,6 +53,15 @@ export default async function AgentPage({ params }: Props) {
 	const roster = owner ? await loadOwnerRoster() : null
 	const recordSlug =
 		roster?.find((e) => e.pubkey !== null && agent.pubkeys.includes(e.pubkey))?.slug ?? null
+	// Copy to… and the drift card read the registry record and its relay profile.
+	const reg = recordSlug ? await registryHive() : null
+	const [record, sync] =
+		recordSlug && reg && 'hive' in reg
+			? await Promise.all([
+					getAgent(reg.hive, recordSlug).catch(() => null),
+					loadSync(reg.hive, recordSlug),
+				])
+			: [null, null]
 	const days = dayStarts(new Date(now * 1000), 30)
 	const turns = source
 		? await healthBuckets(
@@ -117,6 +129,8 @@ export default async function AgentPage({ params }: Props) {
 			prs={github ? prs : null}
 			buzzUrl={buzzWebUrl()}
 			recordSlug={recordSlug}
+			record={record}
+			sync={sync}
 		/>
 	)
 }
