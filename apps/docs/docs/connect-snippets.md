@@ -5,7 +5,7 @@ sidebar_position: 11
 
 # Guided snippets
 
-**Settings → Sources → Connect an agent** gives eight platforms a ready-made snippet, tagged **Guided** in the picker. Every other platform is tagged **Webhook** and gets the generic `curl` POST from [Event ingest](./event-ingest.md#posting-an-event) with its own name filled in. Every platform also gets two more tabs: **Environment**, which sets `HIVE_EVT_URL` and `HIVE_EVT_TOKEN`, and **curl test**, which posts one note so the Waiting step can see the agent.
+**Settings → Sources → Connect an agent** gives eight platforms a ready-made snippet, tagged **Guided** in the picker. Every other platform is tagged **Webhook** and gets the generic `curl` POST from [Event ingest](./event-ingest.md#posting-an-event) with its own name filled in. Every platform also gets two more tabs: **Environment**, which sets `HIVE_EVT_URL` and `HIVE_EVT_TOKEN`, and **curl test**, which posts one note so the Waiting step can see the agent. Codex, Cursor and Gemini CLI get a **Token file** tab as well (see below).
 
 Each snippet fills in your dashboard's `/api/events` URL, the agent name (`agent`) and its agent ID (`agentId`). Use the same agent ID every time. The dashboard uses it to tell agents apart.
 
@@ -22,11 +22,13 @@ Each snippet fills in your dashboard's `/api/events` URL, the agent name (`agent
 
 ## Where the token goes
 
-The Codex, Cursor and Gemini CLI hooks put the URL and token in the command itself. By default, Codex's `shell_environment_policy` drops variables with `TOKEN` in their names from the commands it starts. Gemini CLI runs hooks with a cleaned-up environment. Either way, a token that lives only in your shell might never reach the hook. Those config files hold a secret, so keep them out of shared dotfiles.
+The Codex, Cursor and Gemini CLI hooks can't count on an environment variable. By default, Codex's `shell_environment_policy` drops variables with `TOKEN` in their names from the commands it starts. Gemini CLI runs hooks with a cleaned-up environment. Either way, a token that lives only in your shell might never reach the hook.
+
+So those hooks read the token from a file. Run the **Token file** tab once on the machine where the agent runs. It writes `~/.config/buzz-dashboard/hive-evt.curlrc`, a curl config file that holds the `Authorization` header, readable only by you (mode 600). The hook passes it to curl with `-K`, so the token is never in the hook command, never in a config file you might share, and never in the process list (`ps`) while the hook runs. All three platforms share the file, so one agent per machine is enough to set it up. To rotate the token, run the tab again.
 
 The Python, Node and shell snippets read the token from `HIVE_EVT_TOKEN` and never inline it. Set it from the **Environment** tab or your secret store. GitHub Actions reads the `HIVE_EVT_TOKEN` repository secret.
 
-A second agent on a platform skips the token step. Its snippet then has the placeholder `$HIVE_EVT_TOKEN`. Where that variable is set, the snippet works as is. On a new machine, replace the placeholder with the token you saved.
+A second agent on a platform skips the token step. Its snippet then has the placeholder `$HIVE_EVT_TOKEN`. Where that variable is set, the snippet works as is, and the **Token file** tab writes it to the file. On a new machine, replace the placeholder with the token you saved.
 
 Every hook command gives up after 10 seconds and never fails the agent's turn, so a dashboard that's down can't stall the agent.
 
@@ -38,7 +40,13 @@ Reference: [Codex advanced config, notify](https://developers.openai.com/codex/c
 
 ## Cursor
 
-Merge the snippet into `~/.cursor/hooks.json` (`"version": 1`). The `stop` hook runs when the agent loop finishes. Cursor reads the hook's stdout as JSON, so the command prints `{}` after the POST. Project hooks in `.cursor/hooks.json` work the same way, but they post for everyone who opens the repo.
+Merge the snippet into `~/.cursor/hooks.json` (`"version": 1`). The `stop` hook runs when the agent loop finishes. Cursor reads the hook's stdout as JSON, so the command prints `{}` after the POST.
+
+:::warning Use the user-level file
+
+Put the snippet in `~/.cursor/hooks.json` in your home directory, not in a project's `.cursor/hooks.json`. A project file usually gets committed, and the hook then posts as this agent for everyone who opens the repo. Keep the token out of the project too: the hook reads it from your token file, so never paste it into the command.
+
+:::
 
 Reference: [Cursor hooks](https://cursor.com/docs/agent/hooks).
 

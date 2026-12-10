@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
@@ -11,6 +11,7 @@ import {
 	snippetsFor,
 	TOKEN_VAR,
 	testPost,
+	tomlString,
 } from './connect-snippets'
 import { IngestBodySchema } from './event-ingest'
 
@@ -91,11 +92,17 @@ function runCurl(argv: string[], extra?: Record<string, string>) {
 	const [cmd, ...args] = argv
 	const stdout = execFileSync(cmd ?? 'sh', args, { env: env(extra), encoding: 'utf8' })
 	const got: string[] = JSON.parse(readFileSync(argvFile, 'utf8'))
-	const at = (flag: string) => got[got.indexOf(flag) + 1]
+	const at = (flag: string) => (got.includes(flag) ? got[got.indexOf(flag) + 1] : undefined)
+	// A -K config file holds the header as `header = "..."` (#260).
+	const config = at('-K')
+	const fromConfig = config
+		? readFileSync(config, 'utf8').match(/^header = "(.*)"$/m)?.[1]
+		: undefined
 	return {
 		stdout,
 		url: got.find((a) => a.startsWith('https://')),
-		auth: at('-H'),
+		argv: got,
+		auth: at('-H') ?? fromConfig,
 		body: JSON.parse(at('--json') ?? '{}'),
 	}
 }
@@ -112,12 +119,31 @@ function expectCarries(r: ReturnType<typeof runCurl>, i: typeof input, token = i
 
 const first = (platform: string, i: SnippetInput = input) => snippetsFor({ ...i, platform })[0]
 
+const tokenFilePath = join(dir, '.config/buzz-dashboard/hive-evt.curlrc')
+
+/** Runs the Token file tab in a shell, as the user would, with HOME set to dir. */
+function writeTokenFile(platform: string, i: SnippetInput = input, extra?: Record<string, string>) {
+	rmSync(tokenFilePath, { force: true })
+	const tab = snippetsFor({ ...i, platform }).find((x) => x.id === 'token-file')
+	execFileSync('sh', ['-c', tab?.code ?? 'false'], { env: env(extra) })
+}
+
+/** The hook never carries the token itself, in its command or curl's argv (#260). */
+function expectNoTokenInArgv(command: string, r: ReturnType<typeof runCurl>) {
+	expect(command).not.toContain('hive_evt_')
+	expect(r.argv.join(' ')).not.toContain('hive_evt_')
+	expect(r.argv).not.toContain('-H')
+}
+
 describe('Guided snippets (#209)', () => {
 	it('gives every Guided platform its own tab ahead of Environment and curl', () => {
 		for (const platform of GUIDED_SNIPPET_PLATFORMS) {
 			const ids = snippetsFor({ ...input, platform }).map((x) => x.id)
-			expect(ids.slice(1), platform).toEqual(['env', 'curl'])
-			expect(ids[0], platform).not.toMatch(/^(env|curl)$/)
+			const hooks = ['codex', 'cursor', 'gemini-cli'].includes(platform)
+			expect(ids.slice(1), platform).toEqual(
+				hooks ? ['token-file', 'env', 'curl'] : ['env', 'curl']
+			)
+			expect(ids[0], platform).not.toMatch(/^(token-file|env|curl)$/)
 		}
 	})
 
@@ -128,9 +154,11 @@ describe('Guided snippets (#209)', () => {
 			const m = s?.code.match(/^notify = (\[.*\])$/)
 			const argv: string[] = JSON.parse(m?.[1] ?? '[]')
 			expect(argv.slice(0, 2)).toEqual(['sh', '-c'])
+			writeTokenFile('codex', i)
 			// Codex appends the turn's JSON as the last argument.
 			const r = runCurl([...argv, '{"type":"agent-turn-complete"}'])
 			expectCarries(r, i)
+			expectNoTokenInArgv(argv[2] ?? '', r)
 			expect(r.body.kind).toBe('turn')
 		}
 	})
@@ -139,8 +167,10 @@ describe('Guided snippets (#209)', () => {
 		for (const i of [input, awkward]) {
 			const json = JSON.parse(first('cursor', i)?.code ?? '')
 			expect(json.version).toBe(1)
+			writeTokenFile('cursor', i)
 			const r = runCurl(['sh', '-c', json.hooks.stop[0].command])
 			expectCarries(r, i)
+			expectNoTokenInArgv(json.hooks.stop[0].command, r)
 			expect(JSON.parse(r.stdout)).toEqual({})
 		}
 	})
@@ -150,16 +180,27 @@ describe('Guided snippets (#209)', () => {
 			const json = JSON.parse(first('gemini-cli', i)?.code ?? '')
 			const hook = json.hooks.AfterAgent[0].hooks[0]
 			expect(hook.type).toBe('command')
+			writeTokenFile('gemini-cli', i)
 			const r = runCurl(['sh', '-c', hook.command])
 			expectCarries(r, i)
+			expectNoTokenInArgv(hook.command, r)
 			expect(JSON.parse(r.stdout)).toEqual({})
 		}
 	})
 
-	it('hook commands read HIVE_EVT_TOKEN when the token is not known here', () => {
-		const json = JSON.parse(first('cursor', { ...input, token: null })?.code ?? '')
-		const r = runCurl(['sh', '-c', json.hooks.stop[0].command], { HIVE_EVT_TOKEN: 'hive_evt_env' })
+	it('the token file takes HIVE_EVT_TOKEN when the token is not known here', () => {
+		const unknown = { ...input, token: null }
+		const tab = snippetsFor({ ...unknown, platform: 'cursor' })[1]
+		expect(tab?.code).toContain(`"${TOKEN_VAR}"`)
+		writeTokenFile('cursor', unknown, { HIVE_EVT_TOKEN: 'hive_evt_env' })
+		const json = JSON.parse(first('cursor', unknown)?.code ?? '')
+		const r = runCurl(['sh', '-c', json.hooks.stop[0].command])
 		expectCarries(r, input, 'hive_evt_env')
+	})
+
+	it('writes the token file readable by its owner only', () => {
+		writeTokenFile('codex')
+		expect(statSync(tokenFilePath).mode & 0o777).toBe(0o600)
 	})
 
 	it('Shell: one curl line that reads the token from the environment', () => {
@@ -211,6 +252,47 @@ describe('Guided snippets (#209)', () => {
 				encoding: 'utf8',
 			})
 			expectCarries({ ...JSON.parse(out), stdout: '' }, i)
+		}
+	})
+})
+
+// #260: Codex's config.toml line stays valid TOML for any agent name.
+describe('tomlString', () => {
+	it('escapes what TOML forbids in a basic string', () => {
+		expect(tomlString('a"b\\c')).toBe('"a\\"b\\\\c"')
+		expect(tomlString('del\x7f')).toBe('"del\\u007f"')
+		expect(tomlString('nul\x00')).toBe('"nul\\u0000"')
+		expect(tomlString('lone\udc00')).toBe('"lone\ufffd"')
+		expect(tomlString('pair 😀')).toBe('"pair 😀"')
+	})
+
+	it('gives Codex a notify line that a TOML parser reads back', () => {
+		let python = true
+		try {
+			execFileSync('python3', ['-c', 'import tomllib'])
+		} catch {
+			python = false
+		}
+		if (!python) return
+		for (const agent of [
+			'Sable',
+			`O'Neil "x" \\ $HOME`,
+			'del\x7f',
+			'lone\ud800 tail',
+			'tab\there',
+		]) {
+			const code = first('codex', { ...input, agent })?.code ?? ''
+			const out = execFileSync(
+				'python3',
+				[
+					'-c',
+					'import json,sys,tomllib; print(json.dumps(tomllib.loads(sys.stdin.read())["notify"]))',
+				],
+				{ input: code, encoding: 'utf8' }
+			)
+			const argv: string[] = JSON.parse(out)
+			expect(argv.slice(0, 2), agent).toEqual(['sh', '-c'])
+			expect(argv[2], agent).toContain('"agentId":"sable"')
 		}
 	})
 })
