@@ -406,7 +406,11 @@ export const registryRevisions = pgTable(
 		note: text('note'),
 		/** {before, after} of the fields and links that changed. */
 		change: jsonb('change').$type<Record<string, unknown>>().notNull(),
-		/** The full event with its signature, so it can be verified again. */
+		/**
+		 * The full event with its signature, so it can be verified again. For an agent import
+		 * one batch event covers many rows: event_id is then sha256('import:' + batch id + ':'
+		 * + agent id), and change.batch.event_id names the signed batch to verify against.
+		 */
 		signedEvent: jsonb('signed_event').$type<Record<string, unknown>>().notNull(),
 		createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
 	},
