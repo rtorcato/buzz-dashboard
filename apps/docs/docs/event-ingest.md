@@ -24,7 +24,12 @@ Only the owner can manage tokens ([Owner sign-in](./owner-sign-in.md)):
 | `GET /api/sources/platforms` | Lists the platforms, with masked tokens and link hosts |
 | `POST /api/sources/platforms` `{"platform":"claude-code"}` | Creates or rotates that platform's token. The old token stops working at once. The response holds the full token, and no later response does. An optional `linkHosts` array seeds a new platform's allowlist. A rotation keeps the stored list. |
 | `PATCH /api/sources/platforms/<platform>` `{"linkHosts":["github.com"]}` | Replaces the link allowlist (up to 32 hosts) |
+| `GET /api/sources/platforms/<platform>/agents` | Lists the agents that have posted under that token, each with its latest event. `?agentId=` narrows it to one. |
 | `DELETE /api/sources/platforms/<platform>` | Revokes the token. Events it already posted stay. |
+
+### Connect an agent
+
+**Settings → Sources → Connect an agent** walks through it: pick a platform (36 to choose from, searchable, each tagged Guided or Webhook), copy the token once, name the agent and copy its snippet, then wait while the dashboard listens for that `agentId`. A second agent on a platform skips the token step. Rotate lists every agent it cuts off. Snippets are Claude Code (`settings.json`), GitHub Actions (a workflow step), and a generic webhook POST with the platform name filled in for everything else.
 
 ## Posting an event
 

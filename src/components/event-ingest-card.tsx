@@ -5,23 +5,21 @@ import {
 	BookOpen,
 	Check,
 	CircleCheckBig,
-	GitBranch,
 	KeyRound,
 	Lock,
-	type LucideIcon,
 	Pencil,
 	Plug,
-	Plus,
-	Radio,
 	RotateCcw,
-	Terminal,
 	Trash2,
 	TriangleAlert,
-	X,
+	UserPlus,
 } from 'lucide-react'
 import { useRouter } from 'next/navigation'
-import { type ReactNode, useState } from 'react'
+import { type ReactNode, useEffect, useState } from 'react'
+import { ConnectAgentDialog } from '@/components/connect-agent-dialog'
 import { CopyButton } from '@/components/copy-button'
+import { HostChip, HostsField } from '@/components/ingest-hosts-field'
+import { PlatformLogo, SourceBadge } from '@/components/source-badge'
 import {
 	AlertDialog,
 	AlertDialogAction,
@@ -34,17 +32,10 @@ import {
 	AlertDialogTrigger,
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
-import {
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogFooter,
-	DialogHeader,
-	DialogTitle,
-} from '@/components/ui/dialog'
-import { Input } from '@/components/ui/input'
 import { formatAge } from '@/lib/age'
-import { hostError, MAX_LINK_HOSTS, PLATFORM_RE } from '@/lib/event-ingest'
+import { call } from '@/lib/ingest-client'
+import type { PlatformAgent } from '@/lib/ingest-tokens'
+import { platformName } from '@/lib/platforms'
 
 // DESIGN.md → Settings → Sources → Event ingest (#199), to Arcee's mockup
 // signed off by the owner on 2026-11-24: one row per platform token, a
@@ -63,36 +54,6 @@ export const INGEST_DOCS = 'https://docs.torcato.dev/buzz-dashboard/docs/event-i
 
 const shortDate = (iso: string) =>
 	new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
-
-const iconFor = (platform: string): LucideIcon =>
-	platform === 'buzz'
-		? Radio
-		: platform.startsWith('claude')
-			? Terminal
-			: /github|gitlab|actions|ci$/.test(platform)
-				? GitBranch
-				: Plug
-
-async function call(
-	url: string,
-	method: 'POST' | 'PATCH' | 'DELETE',
-	body?: unknown
-): Promise<{ ok: true; data: unknown } | { ok: false; error: string }> {
-	try {
-		const res = await fetch(url, {
-			method,
-			headers: body ? { 'content-type': 'application/json' } : undefined,
-			body: body ? JSON.stringify(body) : undefined,
-		})
-		if (res.status === 403) {
-			return { ok: false, error: 'Sign in as the owner first.' }
-		}
-		if (!res.ok) return { ok: false, error: 'That didn’t work. Try again.' }
-		return { ok: true, data: res.status === 204 ? null : await res.json() }
-	} catch {
-		return { ok: false, error: 'That didn’t work. Try again.' }
-	}
-}
 
 export function EventIngestCard({
 	endpoint,
@@ -115,18 +76,16 @@ export function EventIngestCard({
 		platform: string
 		token: string
 	} | null>(null)
-	const [adding, setAdding] = useState(false)
+	// The Connect an agent dialog; `start` skips the picker for a row's Add agent.
+	const [connect, setConnect] = useState<{ start: string | null } | null>(null)
 	const [editing, setEditing] = useState<string | null>(null)
 	const [busy, setBusy] = useState(false)
 	const [error, setError] = useState<string | null>(null)
 
-	const issue = async (platform: string, linkHosts?: string[]) => {
+	const issue = async (platform: string) => {
 		setBusy(true)
 		setError(null)
-		const r = await call('/api/sources/platforms', 'POST', {
-			platform,
-			...(linkHosts ? { linkHosts } : {}),
-		})
+		const r = await call('/api/sources/platforms', 'POST', { platform })
 		setBusy(false)
 		if (!r.ok) {
 			setError(r.error)
@@ -185,10 +144,10 @@ export function EventIngestCard({
 					<Button
 						className="h-9 max-md:h-11"
 						disabled={!canEdit || busy}
-						onClick={() => setAdding(true)}
+						onClick={() => setConnect({ start: null })}
 					>
-						<Plus aria-hidden />
-						Add platform
+						<UserPlus aria-hidden />
+						Connect an agent
 					</Button>
 				</div>
 				<div className="space-y-2">
@@ -235,6 +194,7 @@ export function EventIngestCard({
 							onCancelEdit={() => setEditing(null)}
 							onSaveHosts={(hosts) => saveHosts(p.platform, hosts)}
 							onRotate={() => issue(p.platform)}
+							onAddAgent={() => setConnect({ start: p.platform })}
 							onRevoke={() => revoke(p.platform)}
 							canEdit={canEdit}
 							busy={busy}
@@ -261,15 +221,13 @@ export function EventIngestCard({
 				</a>
 			</p>
 
-			<AddPlatformDialog
-				open={adding}
-				onOpenChange={setAdding}
-				taken={platforms.map((p) => p.platform)}
+			<ConnectAgentDialog
+				open={connect !== null}
+				onOpenChange={(o) => !o && setConnect(null)}
+				endpoint={endpoint}
 				defaultHosts={defaultHosts}
-				busy={busy}
-				onCreate={async (platform, hosts) => {
-					if (await issue(platform, hosts)) setAdding(false)
-				}}
+				tokens={platforms.map((p) => ({ platform: p.platform, agents: 0 }))}
+				startPlatform={connect?.start ?? null}
 			/>
 		</div>
 	)
@@ -289,24 +247,6 @@ function StatusBadge({ last }: { last: string | null }) {
 	)
 }
 
-function HostChip({ host, onRemove }: { host: string; onRemove?: () => void }) {
-	return (
-		<span className="inline-flex items-center gap-1 rounded-md border bg-muted px-2 py-0.5 font-mono text-xs">
-			{host}
-			{onRemove && (
-				<button
-					type="button"
-					onClick={onRemove}
-					aria-label={`Remove ${host}`}
-					className="-mr-0.5 rounded-sm p-0.5 text-muted-foreground hover:text-foreground"
-				>
-					<X className="size-3" aria-hidden />
-				</button>
-			)}
-		</span>
-	)
-}
-
 function PlatformItem({
 	row,
 	now,
@@ -317,6 +257,7 @@ function PlatformItem({
 	onCancelEdit,
 	onSaveHosts,
 	onRotate,
+	onAddAgent,
 	onRevoke,
 	canEdit,
 	busy,
@@ -331,16 +272,26 @@ function PlatformItem({
 	onCancelEdit: () => void
 	onSaveHosts: (hosts: string[]) => void
 	onRotate: () => void
+	onAddAgent: () => void
 	onRevoke: () => void
 	canEdit: boolean
 	busy: boolean
 	endpoint: string
 }) {
-	const Icon = iconFor(row.platform)
 	const off = !canEdit || busy
+	const [agents, setAgents] = useState<PlatformAgent[] | null>(null)
+	const loadAgents = async () => {
+		setAgents(null)
+		const r = await call(`/api/sources/platforms/${row.platform}/agents`, 'GET')
+		setAgents(r.ok ? (r.data as { agents: PlatformAgent[] }).agents : [])
+	}
 	// On a phone the actions wrap under the link hosts (mockup state 9).
 	const actions = (className: string) => (
 		<div className={cn('flex items-center gap-1', className)}>
+			<Button variant="ghost" className="h-9 max-md:h-11" disabled={off} onClick={onAddAgent}>
+				<UserPlus aria-hidden />
+				Add agent
+			</Button>
 			<ConfirmAction
 				trigger={
 					<>
@@ -351,12 +302,15 @@ function PlatformItem({
 				variant="outline"
 				disabled={off}
 				title={`Rotate the ${row.platform} token?`}
+				onOpenChange={(o) => o && void loadAgents()}
 				description={
 					<>
-						Anything posting as <code className="font-mono">{row.platform}</code> gets 401 until you
-						give it the new token. The new one is shown once.
+						The old token stops working right away. Every{' '}
+						<code className="font-mono">{row.platform}</code> agent stops reporting until it has the
+						new one. Link hosts stay as they are. The new token is shown once.
 					</>
 				}
+				extra={<RotateAgents platform={row.platform} agents={agents} now={now} />}
 				action="Rotate"
 				onConfirm={onRotate}
 			/>
@@ -403,13 +357,16 @@ function PlatformItem({
 			)}
 		>
 			<span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
-				<Icon className="size-4" aria-hidden />
+				<PlatformLogo platform={row.platform} className="size-[18px]" />
 			</span>
 			<div className="min-w-0 flex-1 space-y-2">
 				<div className="flex flex-wrap items-start justify-between gap-3">
 					<div className="min-w-0 space-y-1">
 						<p className="flex flex-wrap items-center gap-2">
 							<span className="font-mono font-medium">{row.platform}</span>
+							{platformName(row.platform) !== row.platform && (
+								<SourceBadge platform={row.platform} />
+							)}
 							{fresh ? (
 								<span className="inline-flex items-center gap-1 rounded-md border border-warning/20 bg-warning/10 px-1.5 py-0.5 text-xs font-medium text-warning">
 									<KeyRound className="size-3" aria-hidden />
@@ -493,6 +450,8 @@ function ConfirmAction({
 	description,
 	action,
 	onConfirm,
+	onOpenChange,
+	extra,
 }: {
 	trigger: ReactNode
 	variant: 'outline' | 'ghost'
@@ -502,9 +461,12 @@ function ConfirmAction({
 	description: ReactNode
 	action: ReactNode
 	onConfirm: () => void
+	onOpenChange?: (open: boolean) => void
+	/** Below the description: what the action will cut off. */
+	extra?: ReactNode
 }) {
 	return (
-		<AlertDialog>
+		<AlertDialog onOpenChange={onOpenChange}>
 			<AlertDialogTrigger
 				render={
 					<Button
@@ -521,6 +483,7 @@ function ConfirmAction({
 					<AlertDialogTitle>{title}</AlertDialogTitle>
 					<AlertDialogDescription>{description}</AlertDialogDescription>
 				</AlertDialogHeader>
+				{extra}
 				<AlertDialogFooter>
 					<AlertDialogCancel>Cancel</AlertDialogCancel>
 					<AlertDialogAction variant="destructive" onClick={onConfirm}>
@@ -529,83 +492,6 @@ function ConfirmAction({
 				</AlertDialogFooter>
 			</AlertDialogContent>
 		</AlertDialog>
-	)
-}
-
-/** Chips plus an input: Enter or comma adds a host; a pasted URL is caught inline. */
-function HostsField({
-	hosts,
-	onChange,
-	label,
-	hint,
-}: {
-	hosts: string[]
-	onChange: (hosts: string[]) => void
-	label: string
-	hint: string
-}) {
-	const [draft, setDraft] = useState('')
-	const [error, setError] = useState<string | null>(null)
-	const id = `hosts-${label.replace(/\W+/g, '-').toLowerCase()}`
-
-	const add = () => {
-		const v = draft.trim().toLowerCase()
-		if (!v) return
-		const why = hostError(v)
-		if (why) return setError(why)
-		if (hosts.length >= MAX_LINK_HOSTS) {
-			return setError(`At most ${MAX_LINK_HOSTS} hosts.`)
-		}
-		if (!hosts.includes(v)) onChange([...hosts, v])
-		setDraft('')
-		setError(null)
-	}
-
-	return (
-		<div className="space-y-1.5">
-			<label htmlFor={id} className="text-sm font-medium">
-				{label}
-			</label>
-			<div
-				className={cn(
-					'flex flex-wrap items-center gap-1.5 rounded-md border bg-background p-1.5 dark:bg-input/30',
-					error && 'border-destructive'
-				)}
-			>
-				{hosts.map((h) => (
-					<HostChip key={h} host={h} onRemove={() => onChange(hosts.filter((x) => x !== h))} />
-				))}
-				<input
-					id={id}
-					value={draft}
-					placeholder="Add a host…"
-					aria-invalid={error !== null}
-					aria-describedby={`${id}-hint`}
-					onChange={(e) => {
-						setDraft(e.target.value)
-						setError(null)
-					}}
-					onKeyDown={(e) => {
-						if (e.key === 'Enter' || e.key === ',') {
-							e.preventDefault()
-							add()
-						} else if (e.key === 'Backspace' && !draft && hosts.length) {
-							onChange(hosts.slice(0, -1))
-						}
-					}}
-					onBlur={add}
-					className="min-w-40 flex-1 bg-transparent px-1.5 py-1 font-mono text-[13px] outline-none max-md:h-9"
-				/>
-			</div>
-			<p id={`${id}-hint`} className="text-xs text-muted-foreground">
-				{hint}
-			</p>
-			{error && (
-				<p role="alert" className="text-xs text-destructive">
-					{error}
-				</p>
-			)}
-		</div>
 	)
 }
 
@@ -641,107 +527,48 @@ function HostsEditor({
 	)
 }
 
-function AddPlatformDialog({
-	open,
-	onOpenChange,
-	taken,
-	defaultHosts,
-	busy,
-	onCreate,
+/** The agents a rotate will cut off, with how long since each last posted. */
+function RotateAgents({
+	platform,
+	agents,
+	now,
 }: {
-	open: boolean
-	onOpenChange: (open: boolean) => void
-	taken: string[]
-	defaultHosts: string[]
-	busy: boolean
-	onCreate: (platform: string, hosts: string[]) => void
+	platform: string
+	agents: PlatformAgent[] | null
+	now: number
 }) {
-	const [name, setName] = useState('')
-	const [hosts, setHosts] = useState(defaultHosts)
-	const [touched, setTouched] = useState(false)
-	const v = name.trim()
-	const problem = !v
-		? 'Enter a platform name.'
-		: !PLATFORM_RE.test(v)
-			? 'Lowercase letters, digits and dashes only, starting with a letter or digit.'
-			: taken.includes(v)
-				? 'That platform already has a token. Use Rotate on its row.'
-				: null
-
+	const [clock, setClock] = useState(now)
+	useEffect(() => setClock(Date.now()), [])
+	if (agents === null) {
+		return <p className="text-xs text-muted-foreground">Checking who reports as {platform}…</p>
+	}
+	if (agents.length === 0) {
+		return (
+			<p className="text-xs text-muted-foreground">
+				No agent has posted with this token yet, so nothing is cut off.
+			</p>
+		)
+	}
 	return (
-		<Dialog
-			open={open}
-			onOpenChange={(next) => {
-				onOpenChange(next)
-				if (!next) {
-					setName('')
-					setHosts(defaultHosts)
-					setTouched(false)
-				}
-			}}
-		>
-			<DialogContent className="sm:max-w-lg">
-				<form
-					className="grid gap-4"
-					onSubmit={(e) => {
-						e.preventDefault()
-						setTouched(true)
-						if (!problem) onCreate(v, hosts)
-					}}
-				>
-					<DialogHeader>
-						<DialogTitle>Add a platform</DialogTitle>
-						<DialogDescription>
-							It gets its own token. Events it posts are stamped with this name.
-						</DialogDescription>
-					</DialogHeader>
-					<div className="space-y-1.5">
-						<label htmlFor="platform-name" className="text-sm font-medium">
-							Platform
-						</label>
-						<Input
-							id="platform-name"
-							value={name}
-							autoComplete="off"
-							spellCheck={false}
-							maxLength={32}
-							aria-invalid={touched && problem !== null}
-							className="font-mono max-md:h-11"
-							onChange={(e) => setName(e.target.value)}
-							onBlur={() => setTouched(true)}
-						/>
-						<p className="text-xs text-muted-foreground">
-							Lowercase letters, digits and dashes, up to 32. Like{' '}
-							<code className="font-mono">claude-code</code>. One token per platform.
-						</p>
-						{touched && problem && (
-							<p role="alert" className="text-xs text-destructive">
-								{problem}
-							</p>
-						)}
-					</div>
-					<HostsField
-						hosts={hosts}
-						onChange={setHosts}
-						label="Allowed link hosts"
-						hint="Starts with GitHub and your relay. Links to other hosts are rejected."
-					/>
-					<DialogFooter>
-						<Button
-							type="button"
-							variant="ghost"
-							className="max-md:h-11"
-							onClick={() => onOpenChange(false)}
-						>
-							Cancel
-						</Button>
-						<Button type="submit" className="max-md:h-11" disabled={busy}>
-							<KeyRound aria-hidden />
-							Create token
-						</Button>
-					</DialogFooter>
-				</form>
-			</DialogContent>
-		</Dialog>
+		<div className="space-y-2">
+			<ul className="space-y-1.5 text-sm">
+				{agents.map((a) => (
+					<li key={a.agentId} className="flex items-center gap-2.5">
+						<span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-muted text-[11px] font-medium uppercase">
+							{a.agent.slice(0, 2)}
+						</span>
+						<b className="min-w-0 truncate font-medium">{a.agent}</b>
+						<SourceBadge platform={platform} />
+						<span className="ml-auto shrink-0 text-xs text-muted-foreground">
+							{formatAge(Math.max(0, clock - new Date(a.lastEventAt).getTime()))} ago
+						</span>
+					</li>
+				))}
+			</ul>
+			<p className="text-xs text-muted-foreground">
+				Update <code className="font-mono">HIVE_EVT_TOKEN</code> wherever they run, right after, so
+				no events are missed.
+			</p>
+		</div>
 	)
 }

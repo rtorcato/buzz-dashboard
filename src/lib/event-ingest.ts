@@ -14,7 +14,7 @@ export const PLATFORM_RE = /^[a-z0-9][a-z0-9-]{0,31}$/
 export const KIND_RE = /^[a-z][a-z0-9_]{0,47}$/
 const ID_RE = /^[A-Za-z0-9._:-]{1,128}$/
 /** Printable ASCII with no whitespace, as Postgres's [[:graph:]] in the check. */
-const AGENT_ID_RE = /^[\x21-\x7e]{1,128}$/
+export const AGENT_ID_RE = /^[\x21-\x7e]{1,128}$/
 const REPO_RE = /^[a-z0-9._-]+\/[a-z0-9._-]+$/
 /** A link host: lowercase, dot-separated labels. */
 export const HOST_RE =
