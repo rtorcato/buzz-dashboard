@@ -198,6 +198,19 @@ describe('Guided snippets (#209)', () => {
 		expectCarries(r, input, 'hive_evt_env')
 	})
 
+	it('the token file stops, and keeps a working file, when HIVE_EVT_TOKEN is unset', () => {
+		const unknown = { ...input, token: null }
+		writeTokenFile('cursor')
+		const before = readFileSync(tokenFilePath, 'utf8')
+		const tab = snippetsFor({ ...unknown, platform: 'cursor' }).find((x) => x.id === 'token-file')
+		expect(() =>
+			execFileSync('sh', ['-c', tab?.code ?? 'true'], { env: env(), stdio: 'pipe' })
+		).toThrow(/set HIVE_EVT_TOKEN first/)
+		expect(readFileSync(tokenFilePath, 'utf8')).toBe(before)
+		const known = snippetsFor({ ...input, platform: 'cursor' }).find((x) => x.id === 'token-file')
+		expect(known?.code).not.toContain(':?')
+	})
+
 	it('writes the token file readable by its owner only', () => {
 		writeTokenFile('codex')
 		expect(statSync(tokenFilePath).mode & 0o777).toBe(0o600)

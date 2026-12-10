@@ -83,7 +83,8 @@ export function inlineCurl(i: SnippetInput, kind: string, title: string): string
 /**
  * The commands that write TOKEN_FILE. `printf` is a shell builtin, so the token
  * never lands in a process's argv; umask 077 and chmod keep the file private.
- * A known token is inlined; the placeholder expands where HIVE_EVT_TOKEN is set.
+ * A known token is inlined; the placeholder expands where HIVE_EVT_TOKEN is set,
+ * and an unset one stops the snippet before it overwrites a working file.
  */
 function tokenFileSnippet(i: SnippetInput): Snippet {
 	const token = i.token ? shQuote(i.token) : `"${TOKEN_VAR}"`
@@ -93,6 +94,7 @@ function tokenFileSnippet(i: SnippetInput): Snippet {
 		note: `Run once on the machine running ${i.agent}. The hook reads the token from this file, so it never appears in the hook command or in ps.`,
 		lang: 'sh',
 		code: [
+			...(i.token ? [] : [': "${HIVE_EVT_TOKEN:?set HIVE_EVT_TOKEN first}"']),
 			'mkdir -p "$HOME/.config/buzz-dashboard"',
 			`(umask 077; printf 'header = "Authorization: Bearer %s"\\n' ${token} > "${TOKEN_FILE}")`,
 			`chmod 600 "${TOKEN_FILE}"`,
