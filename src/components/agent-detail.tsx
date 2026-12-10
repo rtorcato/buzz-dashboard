@@ -24,6 +24,7 @@ import { AgentConfigHistory } from '@/components/agent-config-history'
 import { DriftChip, HostsTable, hasDrift } from '@/components/agent-hosts'
 import { AgentMessages } from '@/components/agent-messages'
 import { AgentSettings } from '@/components/agent-settings'
+import { CopyToButton, DriftBadge, DriftCard, type SyncState } from '@/components/agent-sync-card'
 import { Avatar, type FeedInfo, Morph, RuntimeRow, StatusBadge } from '@/components/agents-view'
 import { CopyButton } from '@/components/copy-button'
 import { KpiCard } from '@/components/kpi-card'
@@ -40,6 +41,7 @@ import { Card } from '@/components/ui/card'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { formatAge } from '@/lib/age'
 import type { AgentHosts } from '@/lib/agent-drift'
+import type { AgentView } from '@/lib/agent-export'
 import { agentSlug, agentStatus, type DayGroup, morphName } from '@/lib/agents'
 import { formatDuration, median } from '@/lib/flow'
 import type { Agent } from '@/lib/hive'
@@ -74,6 +76,8 @@ export function AgentDetail({
 	prs,
 	buzzUrl,
 	recordSlug = null,
+	record = null,
+	sync = null,
 }: {
 	agent: Agent
 	now: number
@@ -99,6 +103,10 @@ export function AgentDetail({
 	buzzUrl: string | null
 	/** The agent's registry record slug (#224); null when it has none, so no Edit record. */
 	recordSlug?: string | null
+	/** The registry record, for Copy to… (#225); owner only. */
+	record?: AgentView | null
+	/** The record's Buzz link and drift; null when the relay can't be read. */
+	sync?: SyncState | null
 }) {
 	const status = agentStatus(a, now, runtime)
 	const week = a.daily.reduce((n, d) => n + d, 0)
@@ -171,6 +179,7 @@ export function AgentDetail({
 								</Morph>
 								<StatusBadge status={status} />
 								<EditingBadge />
+								{admin && <DriftBadge sync={sync} />}
 							</div>
 							<p className="text-muted-foreground">
 								{a.role && `${a.role} · `}
@@ -187,6 +196,7 @@ export function AgentDetail({
 								)}
 								{prsUrl && <OutLink href={prsUrl}>PRs</OutLink>}
 								{admin && recordSlug && <EditRecord slug={recordSlug} />}
+								{admin && record && <CopyToButton agent={record} />}
 								{admin && <AgentConfigHistory />}
 								{admin && <AgentConfigButtons />}
 							</div>
@@ -195,6 +205,8 @@ export function AgentDetail({
 					<RuntimeRow runtime={runtime} now={now} feed={feed} lastSeenAt={a.lastSeenAt} />
 				</div>
 			</Card>
+
+			{admin && record && <DriftCard agent={record} sync={sync} />}
 
 			<div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
 				<KpiCard

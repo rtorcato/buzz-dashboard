@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { toast } from 'sonner'
+import { PlatformsCard, type SyncState } from '@/components/agent-sync-card'
 import { AvatarCropDialog } from '@/components/avatar-crop-dialog'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -46,9 +47,12 @@ export function AgentForm({
 	agent,
 	projects,
 	channels,
+	sync = null,
 }: {
 	/** The record being edited; undefined for New agent. */
 	agent?: AgentView
+	/** Its Buzz link and drift; null when the relay can't be read. */
+	sync?: SyncState | null
 	projects: Option[]
 	channels: Option[]
 }) {
@@ -452,6 +456,7 @@ export function AgentForm({
 				</div>
 
 				<div className="space-y-4">
+					{agent && <PlatformsCard agent={agent} sync={sync} />}
 					<Card className="gap-3 p-5">
 						<h2 className="text-[15px] font-semibold">Preview</h2>
 						<div className="flex items-center gap-3 rounded-xl border bg-background/60 p-3.5">
