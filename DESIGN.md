@@ -321,7 +321,9 @@ The card shows read-only rows whenever the signed-in user can't edit: outside ed
   - Three numbered steps that fill in live from the picks, using the agent's real name: "Open Buzz Desktop → Agents → **Bumble** → Edit", "Set Model to **sonnet**", "Save. Bumble uses it from its next turn."
   - Buttons: outline "`copy` Copy steps" and primary "Done", both `whitespace-nowrap`. Copying puts the steps on the clipboard as plain numbered text and shows a `Sonner` toast reading "Steps copied". Nothing is ever saved or reverted.
 
-### Edit profile (#113)
+### Edit profile (#113) — replaced by Edit record (#224)
+
+> Superseded: the agents registry (#217) makes the dashboard record the source of truth, so the hero's "Edit profile" modal is gone. Its button is now **Edit record** (`pencil`), which opens `/agents/<slug>/edit`, for agents that have a record. The copy-to-Desktop steps return with #225. The text below is kept for the Desktop path wording.
 
 The avatar, display name and About live in the agent's own profile event, and only the agent's key can sign it. Buzz Desktop holds that key and this dashboard never does, so the dashboard points to Desktop the same way the #109 Agent settings card does: same modal shell, same steps, same buttons. Mockups: `buzz-dashboard/agent-profile-obsidian-*` on R2 (approved 2026-11-21; the older light `agent-profile-*` set is superseded).
 

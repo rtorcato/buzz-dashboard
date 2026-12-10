@@ -41,6 +41,11 @@ async function sign(n: Nip07, template: EventTemplate): Promise<SignedEvent> {
 
 /** `Nostr <base64>`: NIP-98 HTTP auth for a POST of `body` to `url`. */
 export async function httpAuth(n: Nip07, url: string, body: string): Promise<string> {
+	return httpAuthFor(n, url, await sha256Hex(body))
+}
+
+/** The same, for a body already hashed (a binary upload). */
+async function httpAuthFor(n: Nip07, url: string, payloadHash: string): Promise<string> {
 	const event = await sign(n, {
 		kind: 27235,
 		created_at: now(),
@@ -48,7 +53,7 @@ export async function httpAuth(n: Nip07, url: string, body: string): Promise<str
 			['u', url],
 			['method', 'POST'],
 			['nonce', crypto.randomUUID()],
-			['payload', await sha256Hex(body)],
+			['payload', payloadHash],
 		],
 		content: '',
 	})
@@ -201,4 +206,29 @@ export async function registryWrite(n: Nip07, path: string, payload: unknown): P
 		throw new SignError(await errorOf(res, "The dashboard didn't save it."))
 	}
 	return res.json().catch(() => null)
+}
+
+/**
+ * An owner-signed avatar upload (#220): the raw image bytes, with a NIP-98
+ * event whose payload tag is the sha256 of those bytes. Answers the hash of
+ * the 512 x 512 PNG the server made from it.
+ */
+export async function avatarUpload(n: Nip07, image: Blob): Promise<string> {
+	const bytes = await image.arrayBuffer()
+	const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))]
+		.map((b) => b.toString(16).padStart(2, '0'))
+		.join('')
+	const path = '/api/agents/avatars'
+	const res = await fetch(path, {
+		method: 'POST',
+		headers: {
+			'content-type': image.type === 'image/png' ? 'image/png' : 'application/octet-stream',
+			authorization: await httpAuthFor(n, `${location.origin}${path}`, hash),
+		},
+		body: bytes,
+	})
+	if (!res.ok) throw new SignError(await errorOf(res, "The dashboard didn't save the picture."))
+	const out = (await res.json().catch(() => null)) as { sha256?: unknown } | null
+	if (typeof out?.sha256 !== 'string') throw new SignError('The dashboard sent no picture hash.')
+	return out.sha256
 }

@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import { AgentsView } from '@/components/agents-view'
 import { OutsideAgentGrid, SourceFilter } from '@/components/hub-sources'
 import { agentHosts, hostSummary } from '@/lib/agent-drift'
+import { loadOwnerRoster } from '@/lib/agent-roster'
 import { type Runtimes, runtimeFor } from '@/lib/agents'
 import { loadChannelMap } from '@/lib/channel-map'
 import { unreadableByAgent } from '@/lib/channels'
@@ -15,16 +16,25 @@ import { loadHostFeeds, loadStatusFeed } from '@/lib/status-feed'
 export const metadata: Metadata = { title: 'Agents · Hive' }
 
 export default async function AgentsPage({ searchParams }: PageProps<'/agents'>) {
-	const [{ hive }, { feed, stale }, hostFeeds, { map }, { scope, projects }, outside, params] =
-		await Promise.all([
-			loadHive(),
-			loadStatusFeed(),
-			loadHostFeeds().catch(() => []),
-			loadChannelMap(),
-			searchParams.then(loadRequestScope),
-			loadOutsideAgents(),
-			searchParams,
-		])
+	const [
+		{ hive },
+		{ feed, stale },
+		hostFeeds,
+		{ map },
+		{ scope, projects },
+		outside,
+		params,
+		roster,
+	] = await Promise.all([
+		loadHive(),
+		loadStatusFeed(),
+		loadHostFeeds().catch(() => []),
+		loadChannelMap(),
+		searchParams.then(loadRequestScope),
+		loadOutsideAgents(),
+		searchParams,
+		loadOwnerRoster(),
+	])
 	// The layout already shows the relay's Alert.
 	if (!hive) return null
 	// One card per rostered agent; a silent one gets the Quiet badge.
@@ -65,6 +75,8 @@ export default async function AgentsPage({ searchParams }: PageProps<'/agents'>)
 			hosts={hosts}
 			hostSummary={hostSummary(hostFeeds, new Set(live.map((a) => a.name)), hosts)}
 			alsoIn={alsoIn}
+			roster={roster}
+			scoped={scope !== null}
 			feed={feed && { publishedAt: feed.publishedAt, stale }}
 			elsewhere={map ? unreadableByAgent(map.rows) : {}}
 		/>

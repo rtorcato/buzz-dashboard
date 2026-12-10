@@ -6,6 +6,7 @@ import {
 	ExternalLink,
 	GitPullRequest,
 	MessageSquare,
+	Pencil,
 	PlugZap,
 	TicketCheck,
 	Timer,
@@ -22,7 +23,6 @@ import {
 import { AgentConfigHistory } from '@/components/agent-config-history'
 import { DriftChip, HostsTable, hasDrift } from '@/components/agent-hosts'
 import { AgentMessages } from '@/components/agent-messages'
-import { EditProfile } from '@/components/agent-profile'
 import { AgentSettings } from '@/components/agent-settings'
 import { Avatar, type FeedInfo, Morph, RuntimeRow, StatusBadge } from '@/components/agents-view'
 import { CopyButton } from '@/components/copy-button'
@@ -73,6 +73,7 @@ export function AgentDetail({
 	turns,
 	prs,
 	buzzUrl,
+	recordSlug = null,
 }: {
 	agent: Agent
 	now: number
@@ -96,6 +97,8 @@ export function AgentDetail({
 	prs: AgentPr[] | null
 	/** BUZZ_WEB_URL, where Open channel goes, or null to hide it. */
 	buzzUrl: string | null
+	/** The agent's registry record slug (#224); null when it has none, so no Edit record. */
+	recordSlug?: string | null
 }) {
 	const status = agentStatus(a, now, runtime)
 	const week = a.daily.reduce((n, d) => n + d, 0)
@@ -183,7 +186,7 @@ export function AgentDetail({
 									</OutLink>
 								)}
 								{prsUrl && <OutLink href={prsUrl}>PRs</OutLink>}
-								{admin && <EditProfile agent={a} />}
+								{admin && recordSlug && <EditRecord slug={recordSlug} />}
 								{admin && <AgentConfigHistory />}
 								{admin && <AgentConfigButtons />}
 							</div>
@@ -373,6 +376,19 @@ function OutLink({
 		>
 			{children}
 			<ExternalLink className="size-3.5" aria-hidden />
+		</a>
+	)
+}
+
+// Replaces the old Edit profile modal (#224): the record is edited in the dashboard.
+function EditRecord({ slug }: { slug: string }) {
+	return (
+		<a
+			href={`/agents/${slug}/edit`}
+			className="inline-flex h-11 items-center justify-center gap-1.5 rounded-[10px] border px-3 text-sm font-medium outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 sm:h-9"
+		>
+			<Pencil className="size-4" aria-hidden />
+			Edit record
 		</a>
 	)
 }

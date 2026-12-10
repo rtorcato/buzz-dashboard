@@ -3,14 +3,18 @@
 import {
 	Activity,
 	CircleCheck,
+	CircleDashed,
 	CircleHelp,
 	ClockAlert,
+	Download,
 	EyeOff,
 	GitFork,
 	type LucideIcon,
 	MessageSquare,
 	Moon,
+	Plus,
 	PowerOff,
+	RefreshCcwDot,
 	Server,
 } from 'lucide-react'
 import Link from 'next/link'
@@ -18,6 +22,7 @@ import { type ReactNode, useState, ViewTransition } from 'react'
 import { DriftChip, DriftStrip, HostChip, hasDrift, primaryHost } from '@/components/agent-hosts'
 import { AnimatedNumber } from '@/components/motion-primitives/animated-number'
 import { SourceBadge } from '@/components/source-badge'
+import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import {
 	Select,
@@ -28,6 +33,7 @@ import {
 } from '@/components/ui/select'
 import { formatAge } from '@/lib/age'
 import type { AgentHosts, HostSummary } from '@/lib/agent-drift'
+import { type RosterEntry, rosterCounts } from '@/lib/agent-roster-pure'
 import {
 	type AgentStatus,
 	agentSlug,
@@ -73,8 +79,13 @@ const STATUS: Record<AgentStatus, { label: string; icon: LucideIcon; tone: strin
 }
 
 const FILTERS = ['all', 'active', 'quiet', 'drift', 'stopped'] as const
-type Filter = (typeof FILTERS)[number]
+// The registry adds two (#224): records that differ from Buzz, and records Buzz hasn't got yet.
+type Filter = (typeof FILTERS)[number] | 'sync' | 'unlinked'
 
+const FILTER_LABEL: Partial<Record<Filter, string>> = {
+	sync: 'Out of sync',
+	unlinked: 'Not on Buzz',
+}
 const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
 /** The status feed's age; null when it isn't reported. */
@@ -93,6 +104,8 @@ export function AgentsView({
 	elsewhere = {},
 	alsoIn = {},
 	showSource = false,
+	roster = null,
+	scoped = false,
 }: {
 	agents: Agent[]
 	now: number
@@ -108,8 +121,13 @@ export function AgentsView({
 	alsoIn?: Record<string, string[]>
 	/** #210: name the source on every card once agents come from more than Buzz. */
 	showSource?: boolean
+	/** The owner's agent registry (#224); null when there is none to show. */
+	roster?: RosterEntry[] | null
+	/** A project is picked: registry-only records belong to no project, so they hide. */
+	scoped?: boolean
 }) {
 	const settings = useSettings()
+	const [bannerGone, setBannerGone] = useState(false)
 	// A pick on this page wins over the saved default until the page reloads.
 	const [filterPick, setFilter] = useState<Filter | null>(null)
 	const [sortPick, setSort] = useState<Sort | null>(null)
@@ -131,6 +149,8 @@ export function AgentsView({
 	].filter((a) => {
 		const status = agentStatus(a, now, runtimes[a.name], quietAfterS, elsewhere[a.name])
 		// Active elsewhere is a kind of active: the agent is working, unseen.
+		if (filter === 'unlinked') return false
+		if (filter === 'sync') return (entryOf(a)?.drift?.length ?? 0) > 0
 		return (
 			filter === 'all' ||
 			(filter === 'drift' && hasDrift(hosts[a.name])) ||
@@ -138,6 +158,16 @@ export function AgentsView({
 			(filter === 'active' && status === 'elsewhere')
 		)
 	})
+	const entryOf = (a: Agent) =>
+		roster?.find((e) => e.pubkey !== null && a.pubkeys.includes(e.pubkey))
+	const counts = roster ? rosterCounts(roster) : null
+	const unlinked = scoped ? [] : (roster ?? []).filter((e) => e.pubkey === null)
+	const showUnlinked = filter === 'all' || filter === 'unlinked'
+	const filters: Filter[] = [
+		...FILTERS,
+		...(counts && counts.outOfSync > 0 ? (['sync'] as const) : []),
+		...(counts && counts.notOnBuzz > 0 ? (['unlinked'] as const) : []),
+	]
 	const sortItems = Object.entries(SORTS).map(([value, label]) => ({
 		value,
 		label: `Sort: ${label}`,
@@ -214,10 +244,16 @@ export function AgentsView({
 
 			<div className="flex flex-wrap items-center gap-2">
 				<h2 className="mr-auto text-lg font-semibold">Agents</h2>
+				{roster && (
+					<Button className="h-11 sm:h-9" render={<Link href="/agents/new" />}>
+						<Plus aria-hidden />
+						New agent
+					</Button>
+				)}
 				{/* Phones: Agents · Sort on row 1, the filter full-width on row 2. */}
 				<fieldset className="order-last box-content inline-flex h-11 w-full basis-full rounded-md border shadow-xs sm:order-none sm:box-border sm:h-9 sm:w-auto sm:basis-auto">
 					<legend className="sr-only">Filter agents</legend>
-					{FILTERS.map((f, i) => (
+					{filters.map((f, i) => (
 						<button
 							key={f}
 							type="button"
@@ -225,7 +261,9 @@ export function AgentsView({
 							onClick={() => setFilter(f)}
 							className={`flex min-w-9 flex-1 items-center justify-center px-2 text-sm sm:flex-none sm:px-3 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none ${i ? 'border-l' : ''} ${filter === f ? 'bg-accent font-medium' : 'text-muted-foreground hover:bg-muted'}`}
 						>
-							{capitalize(f)}
+							{FILTER_LABEL[f] ?? capitalize(f)}
+							{counts && f === 'sync' && ` ${counts.outOfSync}`}
+							{counts && f === 'unlinked' && ` ${counts.notOnBuzz}`}
 						</button>
 					))}
 				</fieldset>
@@ -243,9 +281,29 @@ export function AgentsView({
 				</Select>
 			</div>
 
-			{shown.length === 0 ? (
+			{roster && roster.length === 0 && agents.length > 0 && !scoped && !bannerGone && (
+				<Card className="flex-row flex-wrap items-center gap-3.5 border-info/25 bg-info/5 px-4 py-3.5">
+					<span className="grid size-[30px] place-items-center rounded-lg bg-info/15 text-info">
+						<Download className="size-3.5" aria-hidden />
+					</span>
+					<div className="min-w-60 flex-1">
+						<p className="font-semibold">Import your {agents.length} agents into the dashboard</p>
+						<p className="text-muted-foreground">
+							Copies each one&apos;s name, About and picture from its relay profile, so the
+							dashboard holds the record from now on. Nothing on the relay changes.
+						</p>
+					</div>
+					<Button variant="outline" className="h-11 sm:h-9" onClick={() => setBannerGone(true)}>
+						Not now
+					</Button>
+				</Card>
+			)}
+
+			{shown.length === 0 && !(showUnlinked && unlinked.length > 0) ? (
 				<p className="text-sm text-muted-foreground">
-					{filter === 'all' ? 'No agents yet.' : `No ${filter} agents right now.`}
+					{filter === 'all'
+						? 'No agents yet.'
+						: `No ${FILTER_LABEL[filter]?.toLowerCase() ?? filter} agents right now.`}
 				</p>
 			) : (
 				<div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
@@ -262,8 +320,10 @@ export function AgentsView({
 							unreadable={elsewhere[a.name] ?? []}
 							alsoIn={alsoIn[a.name]}
 							showSource={showSource}
+							synced={entryOf(a)}
 						/>
 					))}
+					{showUnlinked && unlinked.map((e) => <RecordCard key={e.slug} entry={e} />)}
 				</div>
 			)}
 		</>
@@ -315,6 +375,7 @@ function AgentCard({
 	unreadable,
 	alsoIn,
 	showSource,
+	synced,
 }: {
 	agent: Agent
 	now: number
@@ -326,6 +387,8 @@ function AgentCard({
 	unreadable: string[]
 	alsoIn?: string[]
 	showSource: boolean
+	/** Its registry record, when it has one. */
+	synced?: RosterEntry | undefined
 }) {
 	const status = agentStatus(a, now, runtime, quietAfterS, unreadable)
 	const ago = a.lastSeenAt ? formatAge((now - a.lastSeenAt) * 1000) : null
@@ -362,6 +425,9 @@ function AgentCard({
 					</div>
 					<StatusBadge status={status} quietFor={quiet ? ago : null} />
 				</div>
+				{synced?.drift && synced.drift.length > 0 && (
+					<OutOfSyncBadge count={synced.drift.length} className="mt-3" />
+				)}
 				<RuntimeRow runtime={runtime} now={now} feed={feed} lastSeenAt={a.lastSeenAt} />
 				{hosts && drift && <DriftStrip hosts={hosts} now={now} />}
 				{status === 'elsewhere' ? (
@@ -559,5 +625,60 @@ function Sparkline({ values, warn }: { values: number[]; warn: boolean }) {
 				)
 			})}
 		</svg>
+	)
+}
+
+function OutOfSyncBadge({ count, className = '' }: { count: number; className?: string }) {
+	return (
+		<span
+			className={`inline-flex w-fit items-center gap-1 rounded-full bg-warning/15 px-2.5 py-0.5 text-xs font-medium text-warning ${className}`}
+		>
+			<RefreshCcwDot className="size-3" aria-hidden />
+			Out of sync · {count}
+		</span>
+	)
+}
+
+// A record Buzz doesn't have yet (#224): it opens its edit form, since there is
+// no relay agent page to show.
+function RecordCard({ entry: e }: { entry: RosterEntry }) {
+	const initials = e.name
+		.split(' ')
+		.map((w) => w[0])
+		.join('')
+		.slice(0, 2)
+	return (
+		<Link
+			href={`/agents/${e.slug}/edit`}
+			className="group min-w-0 rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+		>
+			<Card className="h-full gap-2 p-5 transition duration-150 group-hover:-translate-y-0.5 group-hover:border-foreground/20 motion-reduce:transform-none">
+				<div className="flex items-center gap-3">
+					{e.avatarPath ? (
+						// biome-ignore lint/performance/noImgElement: the owner-only avatar route; next/image would proxy it.
+						<img
+							src={e.avatarPath}
+							alt=""
+							className="size-10 shrink-0 rounded-[10px] bg-muted object-cover"
+						/>
+					) : (
+						<span
+							aria-hidden
+							className="flex size-10 shrink-0 items-center justify-center rounded-[10px] bg-muted text-xs font-medium"
+						>
+							{initials}
+						</span>
+					)}
+					<div className="min-w-0">
+						<p className="truncate font-semibold">{e.name}</p>
+						{e.role && <p className="truncate text-sm text-muted-foreground">{e.role}</p>}
+					</div>
+				</div>
+				<span className="inline-flex w-fit items-center gap-1 rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
+					<CircleDashed className="size-3" aria-hidden />
+					Not on Buzz yet
+				</span>
+			</Card>
+		</Link>
 	)
 }
