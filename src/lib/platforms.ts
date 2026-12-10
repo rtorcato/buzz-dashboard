@@ -46,88 +46,71 @@ export const CATEGORY_CHIPS: { label: string; group: PlatformGroup | null }[] = 
 	{ label: 'Scripts', group: 'Scripts' },
 ]
 
+/**
+ * Platforms with a ready-made snippet in connect-snippets.ts (`snippetsFor`).
+ * Everything else is Webhook until its snippet lands (#209), so the picker never
+ * promises a snippet the Connect step can't show.
+ */
+const GUIDED_PLATFORMS = new Set(['claude-code', 'github-actions'])
+
 const p = (
 	key: string,
 	name: string,
 	method: string,
 	group: PlatformGroup,
-	tier: Platform['tier'],
 	logo?: string
-): Platform => ({ key, name, method, group, tier, logo: logo ?? key })
+): Platform => ({
+	key,
+	name,
+	method,
+	group,
+	tier: GUIDED_PLATFORMS.has(key) ? 'guided' : 'webhook',
+	logo: logo ?? key,
+})
 
 /** The 35 platforms on the v3 boards. Buzz is a source, not a token platform. */
 export const PLATFORMS: Platform[] = [
-	p(
-		'claude-code',
-		'Claude Code',
-		'Hooks in settings.json',
-		'Coding agents',
-		'guided',
-		'claudecode'
-	),
-	p('codex', 'Codex', 'notify command in config.toml', 'Coding agents', 'guided'),
-	p('cursor', 'Cursor', 'Hooks in hooks.json', 'Coding agents', 'guided'),
-	p('gemini-cli', 'Gemini CLI', 'Hooks in settings.json', 'Coding agents', 'guided', 'gemini'),
+	p('claude-code', 'Claude Code', 'Hooks in settings.json', 'Coding agents', 'claudecode'),
+	p('codex', 'Codex', 'notify command in config.toml', 'Coding agents'),
+	p('cursor', 'Cursor', 'Hooks in hooks.json', 'Coding agents'),
+	p('gemini-cli', 'Gemini CLI', 'Hooks in settings.json', 'Coding agents', 'gemini'),
 	p(
 		'github-copilot',
 		'GitHub Copilot agent',
 		'Setup step posts on finish',
 		'Coding agents',
-		'webhook',
 		'copilot'
 	),
-	p('windsurf', 'Windsurf', 'POST from a Cascade workflow', 'Coding agents', 'webhook'),
-	p('cline', 'Cline', 'POST from a hook script', 'Coding agents', 'webhook'),
-	p('goose', 'Goose', 'POST from a recipe', 'Coding agents', 'webhook'),
-	p('kiro', 'Kiro', 'Agent hook runs curl', 'Coding agents', 'webhook'),
-	p('openhands', 'OpenHands', 'POST from the runtime', 'Coding agents', 'webhook'),
-	p('devin', 'Devin', 'Session webhook', 'Coding agents', 'webhook'),
+	p('windsurf', 'Windsurf', 'POST from a Cascade workflow', 'Coding agents'),
+	p('cline', 'Cline', 'POST from a hook script', 'Coding agents'),
+	p('goose', 'Goose', 'POST from a recipe', 'Coding agents'),
+	p('kiro', 'Kiro', 'Agent hook runs curl', 'Coding agents'),
+	p('openhands', 'OpenHands', 'POST from the runtime', 'Coding agents'),
+	p('devin', 'Devin', 'Session webhook', 'Coding agents'),
 
-	p('github-actions', 'GitHub Actions', 'A workflow step', 'CI and CD', 'guided', 'githubactions'),
-	p('gitlab-ci', 'GitLab CI', 'after_script in .gitlab-ci.yml', 'CI and CD', 'guided', 'gitlab'),
-	p('jenkins', 'Jenkins', 'post block in the Jenkinsfile', 'CI and CD', 'guided'),
-	p('circleci', 'CircleCI', 'A final job step', 'CI and CD', 'webhook'),
-	p('buildkite', 'Buildkite', 'A post-command hook', 'CI and CD', 'webhook'),
+	p('github-actions', 'GitHub Actions', 'A workflow step', 'CI and CD', 'githubactions'),
+	p('gitlab-ci', 'GitLab CI', 'after_script in .gitlab-ci.yml', 'CI and CD', 'gitlab'),
+	p('jenkins', 'Jenkins', 'post block in the Jenkinsfile', 'CI and CD'),
+	p('circleci', 'CircleCI', 'A final job step', 'CI and CD'),
+	p('buildkite', 'Buildkite', 'A post-command hook', 'CI and CD'),
 
-	p('langchain', 'LangChain and LangGraph', 'A callback handler', 'Agent frameworks', 'guided'),
-	p('crewai', 'CrewAI', 'step_callback and task_callback', 'Agent frameworks', 'guided'),
-	p(
-		'vercel-ai-sdk',
-		'Vercel AI SDK',
-		'onFinish and onError',
-		'Agent frameworks',
-		'guided',
-		'vercel'
-	),
-	p(
-		'openai-agents',
-		'OpenAI Agents SDK',
-		'A tracing processor',
-		'Agent frameworks',
-		'guided',
-		'openai'
-	),
-	p(
-		'claude-agent-sdk',
-		'Claude Agent SDK',
-		'Hooks on the query',
-		'Agent frameworks',
-		'guided',
-		'claude'
-	),
-	p('temporal', 'Temporal', 'An activity interceptor', 'Agent frameworks', 'webhook'),
+	p('langchain', 'LangChain and LangGraph', 'A callback handler', 'Agent frameworks'),
+	p('crewai', 'CrewAI', 'step_callback and task_callback', 'Agent frameworks'),
+	p('vercel-ai-sdk', 'Vercel AI SDK', 'onFinish and onError', 'Agent frameworks', 'vercel'),
+	p('openai-agents', 'OpenAI Agents SDK', 'A tracing processor', 'Agent frameworks', 'openai'),
+	p('claude-agent-sdk', 'Claude Agent SDK', 'Hooks on the query', 'Agent frameworks', 'claude'),
+	p('temporal', 'Temporal', 'An activity interceptor', 'Agent frameworks'),
 
-	p('n8n', 'n8n', 'HTTP Request node', 'Automation', 'guided'),
-	p('zapier', 'Zapier', 'Webhooks by Zapier', 'Automation', 'guided'),
-	p('make', 'Make', 'HTTP module', 'Automation', 'guided'),
-	p('airflow', 'Apache Airflow', 'on_failure_callback', 'Automation', 'webhook'),
+	p('n8n', 'n8n', 'HTTP Request node', 'Automation'),
+	p('zapier', 'Zapier', 'Webhooks by Zapier', 'Automation'),
+	p('make', 'Make', 'HTTP module', 'Automation'),
+	p('airflow', 'Apache Airflow', 'on_failure_callback', 'Automation'),
 
 	p(
 		'cloudflare-workers',
 		'Cloudflare Workers',
 		'fetch inside waitUntil',
 		'Clouds and runtimes',
-		'guided',
 		'cfworkers'
 	),
 	p(
@@ -135,30 +118,15 @@ export const PLATFORMS: Platform[] = [
 		'Amazon Bedrock Agents',
 		'A Lambda action group',
 		'Clouds and runtimes',
-		'webhook',
 		'bedrock'
 	),
-	p(
-		'vertex-ai',
-		'Vertex AI Agent Engine',
-		'POST from the agent',
-		'Clouds and runtimes',
-		'webhook',
-		'vertex'
-	),
-	p(
-		'hugging-face',
-		'Hugging Face',
-		'POST from a Space',
-		'Clouds and runtimes',
-		'webhook',
-		'huggingface'
-	),
-	p('kubernetes', 'Kubernetes CronJob', 'curl in the container', 'Clouds and runtimes', 'webhook'),
+	p('vertex-ai', 'Vertex AI Agent Engine', 'POST from the agent', 'Clouds and runtimes', 'vertex'),
+	p('hugging-face', 'Hugging Face', 'POST from a Space', 'Clouds and runtimes', 'huggingface'),
+	p('kubernetes', 'Kubernetes CronJob', 'curl in the container', 'Clouds and runtimes'),
 
-	p('python', 'Python script', 'requests.post, 6 lines', 'Scripts', 'guided'),
-	p('node', 'Node script', 'fetch, 6 lines', 'Scripts', 'guided'),
-	p('shell', 'Shell or cron', 'One curl line', 'Scripts', 'guided', 'bash'),
+	p('python', 'Python script', 'requests.post, 6 lines', 'Scripts'),
+	p('node', 'Node script', 'fetch, 6 lines', 'Scripts'),
+	p('shell', 'Shell or cron', 'One curl line', 'Scripts', 'bash'),
 ]
 
 /** Buzz agents come from the relay: no token, no picker row to continue with. */

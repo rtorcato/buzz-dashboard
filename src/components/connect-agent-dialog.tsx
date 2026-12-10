@@ -396,7 +396,7 @@ function Tier({ tier }: { tier: 'guided' | 'webhook' }) {
 	return (
 		<span
 			className={cn(
-				'shrink-0 rounded-md border px-1.5 py-0.5 text-[11px] font-medium',
+				'shrink-0 rounded-md border px-1 py-px text-[10px] font-medium sm:px-1.5 sm:py-0.5 sm:text-[11px]',
 				tier === 'guided'
 					? 'border-primary/30 bg-primary/10 text-foreground'
 					: 'bg-muted text-muted-foreground'
@@ -674,7 +674,9 @@ function PickRow({
 			</span>
 			<span className="min-w-0 flex-1">
 				<span className="block truncate text-sm font-medium">{highlight(r.name, query)}</span>
-				<span className="block truncate text-xs text-muted-foreground">{r.method}</span>
+				<span className="block text-xs text-muted-foreground max-sm:line-clamp-2 sm:truncate">
+					{r.method}
+				</span>
 			</span>
 			{isBuzz ? (
 				<span className="inline-flex items-center gap-1 rounded-md border border-success/20 bg-success/10 px-1.5 py-0.5 text-xs font-medium text-success">

@@ -88,3 +88,10 @@ describe('customPlatformError', () => {
 		expect(customPlatformError('codex', ['codex'])).toMatch(/already/)
 	})
 })
+
+describe('guided tier', () => {
+	it('tags only the platforms snippetsFor has a ready-made tab for', () => {
+		const guided = PLATFORMS.filter((x) => x.tier === 'guided').map((x) => x.key)
+		expect(guided.sort()).toEqual(['claude-code', 'github-actions'])
+	})
+})
