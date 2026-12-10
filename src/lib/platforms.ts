@@ -48,10 +48,19 @@ export const CATEGORY_CHIPS: { label: string; group: PlatformGroup | null }[] = 
 
 /**
  * Platforms with a ready-made snippet in connect-snippets.ts (`snippetsFor`).
- * Everything else is Webhook until its snippet lands (#209), so the picker never
- * promises a snippet the Connect step can't show.
+ * Everything else is Webhook, so the picker never promises a snippet the Connect
+ * step can't show. A test keeps this in step with GUIDED_SNIPPET_PLATFORMS.
  */
-const GUIDED_PLATFORMS = new Set(['claude-code', 'github-actions'])
+const GUIDED_PLATFORMS = new Set([
+	'claude-code',
+	'codex',
+	'cursor',
+	'gemini-cli',
+	'github-actions',
+	'python',
+	'node',
+	'shell',
+])
 
 const p = (
 	key: string,
