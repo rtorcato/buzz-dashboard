@@ -121,6 +121,53 @@ export async function listPlatformTokens(hive: string): Promise<PlatformToken[]>
 	)
 }
 
+export type PlatformAgent = {
+	agentId: string
+	/** The display name from its newest event. */
+	agent: string
+	lastEventAt: string
+	kind: string
+	title: string
+}
+
+type AgentRow = {
+	agent_id: string
+	actor: string
+	at: Date | string
+	kind: string
+	title: string
+}
+
+/**
+ * The agents that have posted under a platform, newest first, each with its
+ * latest event (#208). The rotate confirm lists them, and the onboarding
+ * flow's Waiting step polls for one `agentId`. One probe of
+ * events_ingest_agent_at_idx per agent, capped at 200.
+ */
+export async function listPlatformAgents(
+	hive: string,
+	platform: string,
+	agentId?: string
+): Promise<PlatformAgent[]> {
+	const { rows } = await historyDb().execute<AgentRow>(sql`
+    SELECT agent_id, actor, at, kind, title FROM (
+      SELECT DISTINCT ON (e.agent_id) e.agent_id, e.actor, e.at, e.kind, e.title
+      FROM ${events} e
+      WHERE e.source = 'ingest' AND e.hive = ${hive} AND e.platform = ${platform}
+        ${agentId ? sql`AND e.agent_id = ${agentId}` : sql``}
+      ORDER BY e.agent_id, e.at DESC NULLS LAST
+    ) latest
+    ORDER BY at DESC NULLS LAST
+    LIMIT 200`)
+	return rows.map((r) => ({
+		agentId: r.agent_id,
+		agent: r.actor,
+		lastEventAt: asDate(r.at).toISOString(),
+		kind: r.kind,
+		title: r.title,
+	}))
+}
+
 /**
  * Creates the platform's token, or rotates it: the old one stops working at
  * once. A rotation keeps the stored link hosts; `linkHosts` only seeds a new
