@@ -150,7 +150,9 @@ export default async function OverviewPage({ searchParams }: PageProps<'/'>) {
 		: range === '24h'
 			? agentTimes.filter((t) => t >= prevFrom && t < from).length
 			: reads.messagesPrev
-	const eventsPrev = msgPrev === null ? null : msgPrev + (reads.ingestPrev ?? 0)
+	// Both halves or neither: one without the other would inflate the delta.
+	const eventsPrev =
+		msgPrev === null || reads.ingestPrev === null ? null : msgPrev + reads.ingestPrev
 
 	// PRs merged: GitHub, through the store's flow events when there is one.
 	const merged = reads.prs
