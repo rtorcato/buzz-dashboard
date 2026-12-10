@@ -12,6 +12,7 @@ import {
 	SelectValue,
 } from '@/components/ui/select'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import type { SourceCount } from '@/lib/outside-agents'
 import { DEFAULT_RANGE, type Filters, RANGES, TYPES } from '@/lib/timeline'
 
 export const ALL = '__all__'
@@ -59,11 +60,14 @@ export function TimelineFilters({
 	filters,
 	repos,
 	agents,
+	platforms = [],
 	live = false,
 }: {
 	filters: Filters
 	repos: string[]
 	agents: string[]
+	/** #210: the platforms outside Buzz, with their agent counts. */
+	platforms?: SourceCount[]
 	live?: boolean
 }) {
 	const router = useRouter()
@@ -184,10 +188,28 @@ export function TimelineFilters({
 							{ value: ALL, label: 'All sources' },
 							{ value: 'github', label: 'GitHub' },
 							{ value: 'buzz', label: 'Buzz' },
-							{ value: 'ingest', label: 'Agent events' },
+							// With platforms named, "Agent events" is one entry per platform.
+							...(platforms.length
+								? platforms
+										.filter((p) => p.platform !== 'buzz')
+										.map((p) => ({
+											value: `ingest:${p.platform}`,
+											label: `${p.name} · ${p.count}`,
+										}))
+								: [{ value: 'ingest', label: 'Agent events' }]),
 						]}
-						value={filters.source ?? ALL}
-						onChange={(v) => set('source', v)}
+						value={filters.platform ? `ingest:${filters.platform}` : (filters.source ?? ALL)}
+						onChange={(v) => {
+							const [source, platform] = v.split(':')
+							const next = new URLSearchParams(params)
+							next.delete('n')
+							if (source && v !== ALL) next.set('source', source)
+							else next.delete('source')
+							if (platform) next.set('platform', platform)
+							else next.delete('platform')
+							const qs = next.toString()
+							router.push(qs ? `${pathname}?${qs}` : pathname, { scroll: false })
+						}}
 					/>
 				)}
 				<ToggleGroup

@@ -66,6 +66,10 @@ export type NeedsYouRow = {
 	// The items behind the row, for the project filter (#167). Absent on a
 	// hive-wide row such as a usage pause.
 	items?: RowItem[]
+	/** #210: the platform the row comes from, shown as a source badge. */
+	source?: string
+	/** #210: where the row links, when it isn't its kind's view. */
+	href?: string
 }
 
 export function oldestFirst(rows: NeedsYouRow[]): NeedsYouRow[] {

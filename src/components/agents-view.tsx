@@ -17,6 +17,7 @@ import Link from 'next/link'
 import { type ReactNode, useState, ViewTransition } from 'react'
 import { DriftChip, DriftStrip, HostChip, hasDrift, primaryHost } from '@/components/agent-hosts'
 import { AnimatedNumber } from '@/components/motion-primitives/animated-number'
+import { SourceBadge } from '@/components/source-badge'
 import { Card } from '@/components/ui/card'
 import {
 	Select,
@@ -91,6 +92,7 @@ export function AgentsView({
 	feed,
 	elsewhere = {},
 	alsoIn = {},
+	showSource = false,
 }: {
 	agents: Agent[]
 	now: number
@@ -104,6 +106,8 @@ export function AgentsView({
 	elsewhere?: Elsewhere
 	/** With a project picked (#167): the other projects an agent is in. */
 	alsoIn?: Record<string, string[]>
+	/** #210: name the source on every card once agents come from more than Buzz. */
+	showSource?: boolean
 }) {
 	const settings = useSettings()
 	// A pick on this page wins over the saved default until the page reloads.
@@ -257,6 +261,7 @@ export function AgentsView({
 							quietAfterS={quietAfterS}
 							unreadable={elsewhere[a.name] ?? []}
 							alsoIn={alsoIn[a.name]}
+							showSource={showSource}
 						/>
 					))}
 				</div>
@@ -309,6 +314,7 @@ function AgentCard({
 	quietAfterS,
 	unreadable,
 	alsoIn,
+	showSource,
 }: {
 	agent: Agent
 	now: number
@@ -319,6 +325,7 @@ function AgentCard({
 	quietAfterS: number
 	unreadable: string[]
 	alsoIn?: string[]
+	showSource: boolean
 }) {
 	const status = agentStatus(a, now, runtime, quietAfterS, unreadable)
 	const ago = a.lastSeenAt ? formatAge((now - a.lastSeenAt) * 1000) : null
@@ -343,8 +350,9 @@ function AgentCard({
 						<Morph name={morphName('name', agentSlug(a.name))}>
 							<p className="truncate font-semibold">{a.name}</p>
 						</Morph>
-						{(a.role || host || drift) && (
+						{(a.role || host || drift || showSource) && (
 							<p className="flex items-center gap-1.5 text-sm text-muted-foreground">
+								{showSource && <SourceBadge platform="buzz" />}
 								{a.role && <span className="truncate">{a.role}</span>}
 								{manyHosts &&
 									hosts &&

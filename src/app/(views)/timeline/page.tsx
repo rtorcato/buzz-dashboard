@@ -17,6 +17,7 @@ import {
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { LocalTime } from '@/components/local-time'
+import { SourceBadge as PlatformBadge } from '@/components/source-badge'
 import { EmptyState, SourceDown } from '@/components/states'
 import { TimelineFilters } from '@/components/timeline-filters'
 import { TimelineLiveStats } from '@/components/timeline-live-stats'
@@ -37,6 +38,8 @@ import { agentName, dayStarts, loadHive, windowStart } from '@/lib/hive'
 import { githubRows } from '@/lib/ingest'
 import { getNeedsYou, needsYouRefs } from '@/lib/needs-you'
 import { npubEncode } from '@/lib/npub'
+import { sourceCounts } from '@/lib/outside-agents'
+import { loadOutsideAgents } from '@/lib/outside-data'
 import { loadRequestScope } from '@/lib/project-data'
 import { eventScope, repoInScope, withProject } from '@/lib/project-scope'
 import {
@@ -108,6 +111,7 @@ function Highlight({ text, q }: { text: string; q: string }) {
 // DESIGN.md → Timeline → Source badge. The label carries the meaning.
 // #199: an ingested event shows its platform, in the GitHub badge's style.
 function SourceBadge({ source, platform }: { source: Row['source']; platform?: string }) {
+	if (source === 'ingest' && platform) return <PlatformBadge platform={platform} />
 	const buzz = source === 'buzz'
 	const Icon = buzz ? Hexagon : source === 'ingest' ? Radio : GitBranch
 	return (
@@ -274,10 +278,11 @@ export default async function TimelinePage({ searchParams }: PageProps<'/timelin
 	const params = await searchParams
 	const filters = parseFilters(params)
 	const now = new Date()
-	const [{ hive }, needsYou, { scope }] = await Promise.all([
+	const [{ hive }, needsYou, { scope }, outside] = await Promise.all([
 		loadHive(),
 		getNeedsYou().then(needsYouRefs),
 		loadRequestScope(params),
+		loadOutsideAgents(),
 	])
 	const agents = hive?.agents ?? []
 	const byKey = new Map(agents.flatMap((a) => a.pubkeys.map((k) => [k, a.name])))
@@ -311,6 +316,7 @@ export default async function TimelinePage({ searchParams }: PageProps<'/timelin
 	const query: EventQuery = {
 		since: new Date(firstDay * 1000),
 		source: filters.source ?? undefined,
+		platforms: filters.platform ? [filters.platform] : undefined,
 		kinds: filters.kind
 			? [filters.kind]
 			: filters.type
@@ -360,7 +366,10 @@ export default async function TimelinePage({ searchParams }: PageProps<'/timelin
 				<TimelineFilters
 					filters={filters}
 					repos={scope ? repos.filter((r) => repoInScope(scope, r)) : repos}
-					agents={agents.map((a) => a.name).sort()}
+					agents={[
+						...new Set([...agents.map((a) => a.name), ...outside.map((a) => a.name)]),
+					].sort()}
+					platforms={sourceCounts(agents.length, outside)}
 				/>
 				{unreadable > 0 && (
 					<p className="text-sm text-muted-foreground">

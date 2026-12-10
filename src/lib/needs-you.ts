@@ -23,6 +23,8 @@ import {
 	type RowItem,
 	releaseTitle,
 } from './needs-you-rows'
+import { outsideAgentHref, outsideNeeds } from './outside-agents'
+import { loadOutsideAgents } from './outside-data'
 import { loadReleases, type Releases } from './releases'
 import { sampleMergeRow, sampleMode } from './sample-data'
 import { loadHostFeeds, loadStatusFeed, type StatusFeed } from './status-feed'
@@ -133,6 +135,7 @@ export function mergeRow(github: GitHub) {
 	}))
 	return {
 		kind: 'merge',
+		source: 'github',
 		title: mergeTitle(prs.length),
 		detail: detailOf(items),
 		count: prs.length,
@@ -159,6 +162,7 @@ export function blockedRow(github: GitHub) {
 	}))
 	return {
 		kind: 'blocked',
+		source: 'github',
 		title: blockedTitle(
 			items.length,
 			items.some((i) => i.isPr)
@@ -222,6 +226,7 @@ export function releaseRow(releases: Releases) {
 	}))
 	return {
 		kind: 'release',
+		source: 'github',
 		title: releaseTitle(runs.length),
 		detail: detailOf(items),
 		count: runs.length,
@@ -242,6 +247,7 @@ export function ciRow(releases: Releases) {
 	}))
 	return {
 		kind: 'ci',
+		source: 'github',
 		title: ciTitle(red.length),
 		detail: detailOf(items),
 		count: red.length,
@@ -437,10 +443,26 @@ export const getNeedsYou = cache(async (): Promise<NeedsYou> => {
 	}
 	try {
 		const health = await loadFailing(Math.floor(Date.now() / 1000))
-		if (health) rows.push(...health.failing.map((f) => failingRow(f, health.source)))
+		if (health) {
+			rows.push(...health.failing.map((f) => ({ ...failingRow(f, health.source), source: 'buzz' })))
+		}
 	} catch (err) {
 		// Like the cost chip: a database outage shows on Health, not every page.
 		console.error('Needs you, Health:', err)
+	}
+	// #210: agents outside Buzz that are failing turns or went quiet on a claim.
+	const outside = await loadOutsideAgents()
+	const nowS = Math.floor(Date.now() / 1000)
+	for (const n of outsideNeeds(outside, nowS)) {
+		rows.push({
+			kind: 'failing',
+			title: n.title,
+			detail: n.detail,
+			count: 1,
+			since: new Date(n.since * 1000).toISOString(),
+			source: n.platform,
+			href: outsideAgentHref(n.platform, n.agentId),
+		})
 	}
 	// ponytail: the card stays disconnected rather than a stubbed "All clear",
 	// but still lists the rows it can see.

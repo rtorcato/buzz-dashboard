@@ -4,6 +4,7 @@ import type { Metadata } from 'next'
 import { cookies } from 'next/headers'
 import Link from 'next/link'
 import { Avatar } from '@/components/agents-view'
+import { CostBySource, OutsideAgentGrid, SourceFilter } from '@/components/hub-sources'
 import { type Kpi, KpiCard } from '@/components/kpi-card'
 import { ActivityChart, Donut, Heatmap, type Series } from '@/components/overview-charts'
 import {
@@ -38,6 +39,8 @@ import { type Agent, type Hive, loadHive } from '@/lib/hive'
 import { githubRows } from '@/lib/ingest'
 import { getNeedsYou } from '@/lib/needs-you'
 import { npubEncode } from '@/lib/npub'
+import { pickSource, sourceCounts } from '@/lib/outside-agents'
+import { loadOutsideAgents } from '@/lib/outside-data'
 import {
 	bucketsFor,
 	countInto,
@@ -92,15 +95,17 @@ export default async function OverviewPage({ searchParams }: PageProps<'/'>) {
 	const from = range === '24h' ? now - DAY_S : firstStart(starts)
 	const prevFrom = from - span
 
-	const [{ hive }, { feed }, { github }, needsYou, costOn, source, { scope }] = await Promise.all([
-		loadHive(),
-		loadStatusFeed(),
-		loadGitHub(),
-		getNeedsYou(),
-		costConnected().catch(() => false),
-		healthSource().catch(() => null),
-		loadRequestScope(params),
-	])
+	const [{ hive }, { feed }, { github }, needsYou, costOn, source, { scope }, outside] =
+		await Promise.all([
+			loadHive(),
+			loadStatusFeed(),
+			loadGitHub(),
+			getNeedsYou(),
+			costConnected().catch(() => false),
+			healthSource().catch(() => null),
+			loadRequestScope(params),
+			loadOutsideAgents(),
+		])
 	// The layout already shows the relay's Alert.
 	if (!hive) return <OpenOnRedirect />
 
@@ -135,12 +140,19 @@ export default async function OverviewPage({ searchParams }: PageProps<'/'>) {
 			: range === '7d'
 				? daily
 				: countInto(starts, agentTimes)
-	const msgTotal = msgSeries.reduce((a, b) => a + b, 0)
+	// #210: Events counts what agents on every source reported. The ingest
+	// series is stored events, so it needs the history store; without one the
+	// KPI is Buzz's messages alone.
+	const eventSeries = reads.ingestSeries ? sumSeries(msgSeries, reads.ingestSeries) : msgSeries
+	const msgTotal = eventSeries.reduce((a, b) => a + b, 0)
 	const msgPrev = !history
 		? null
 		: range === '24h'
 			? agentTimes.filter((t) => t >= prevFrom && t < from).length
 			: reads.messagesPrev
+	// Both halves or neither: one without the other would inflate the delta.
+	const eventsPrev =
+		msgPrev === null || reads.ingestPrev === null ? null : msgPrev + reads.ingestPrev
 
 	// PRs merged: GitHub, through the store's flow events when there is one.
 	const merged = reads.prs
@@ -204,6 +216,17 @@ export default async function OverviewPage({ searchParams }: PageProps<'/'>) {
 	const needs = scopeNeedsYou(needsYou.rows, scope).length
 	const rangeLabel = range
 
+	const sources = sourceCounts(hive.agents.length, outside)
+	const multi = outside.length > 0
+	const picked = multi ? pickSource(params['source'], sources) : null
+	const outsideShown = picked ? outside.filter((a) => a.platform === picked) : outside
+	const costRows = sources.map((s) => ({
+		platform: s.platform,
+		name: s.name,
+		// Cost reports come from Buzz's signer and OTel; no other source sends any yet.
+		usd: s.platform === 'buzz' && reads.cost ? reads.cost.total : null,
+	}))
+
 	const kpis: Kpi[] = [
 		{
 			label: 'Active agents · now',
@@ -215,12 +238,12 @@ export default async function OverviewPage({ searchParams }: PageProps<'/'>) {
 			delta: null,
 		},
 		{
-			label: `Messages · ${rangeLabel}`,
+			label: `Events · ${rangeLabel}`,
 			icon: MessageSquare,
 			tone: 'cyan',
 			value: msgTotal.toLocaleString('en-US'),
-			spark: msgSeries,
-			delta: history ? delta(msgTotal, msgPrev) : null,
+			spark: eventSeries,
+			delta: history ? delta(msgTotal, eventsPrev) : null,
 		},
 		{
 			label: `PRs merged · ${rangeLabel}`,
@@ -285,7 +308,22 @@ export default async function OverviewPage({ searchParams }: PageProps<'/'>) {
 				{reads.spend && <SpendCard spend={reads.spend} range={range} />}
 			</div>
 
-			<OverviewAgents agents={hive.agents} now={now} runtimes={runtimes} failing={failing} />
+			{multi && <CostBySource rows={costRows} range={range} />}
+
+			{multi && <SourceFilter sources={sources} current={picked} label="the overview" />}
+
+			{(picked === null || picked === 'buzz') && (
+				<OverviewAgents agents={hive.agents} now={now} runtimes={runtimes} failing={failing} />
+			)}
+
+			{outsideShown.length > 0 && (
+				<section className="space-y-3" aria-labelledby="overview-outside">
+					<h2 id="overview-outside" className="text-lg font-semibold">
+						Outside Buzz
+					</h2>
+					<OutsideAgentGrid agents={outsideShown} now={now} />
+				</section>
+			)}
 
 			<div className="grid gap-4 lg:grid-cols-3">
 				<LiveFeed
@@ -319,11 +357,16 @@ export default async function OverviewPage({ searchParams }: PageProps<'/'>) {
 	)
 }
 
+const sumSeries = (a: number[], b: number[]) => a.map((n, i) => n + (b[i] ?? 0))
+
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 
 type HistoryReads = {
 	messagesByDay: { at: number; value: number }[] | null
 	messagesPrev: number | null
+	/** #210: events agents outside Buzz posted, per day, and in the previous period. */
+	ingestSeries: number[] | null
+	ingestPrev: number | null
 	prs: FlowPr[] | null
 	turns: { turns: number[]; errors: number[] } | null
 	cost: { total: number; prev: number | null; series: number[] } | null
@@ -353,6 +396,8 @@ async function readHistory(o: {
 	const out: HistoryReads = {
 		messagesByDay: null,
 		messagesPrev: null,
+		ingestSeries: null,
+		ingestPrev: null,
 		prs: null,
 		turns: null,
 		cost: null,
@@ -391,6 +436,28 @@ async function readHistory(o: {
 				value: d.count,
 			}))
 			out.messagesPrev = out.prevKept ? prev : null
+		})
+		attempt('ingested events', async () => {
+			const ingest = { source: 'ingest' as const }
+			const [series, prev] = await Promise.all([
+				// Day counts can't fill hourly buckets, so 24h reads the events.
+				o.range === '24h'
+					? listEvents({ ...ingest, since: date(o.from), limit: 1000 }).then((rows) =>
+							countInto(
+								starts,
+								rows.map((e) => e.at.getTime() / 1000)
+							)
+						)
+					: countEventsByDay({ ...ingest, since: date(o.from) }, o.timeZone).then((days) =>
+							sumInto(
+								starts,
+								days.map((d) => ({ at: d.day.getTime() / 1000, value: d.count }))
+							)
+						),
+				countEvents({ ...ingest, since: date(o.prevFrom), until: date(o.from) }),
+			])
+			out.ingestSeries = series
+			out.ingestPrev = out.prevKept ? prev : null
 		})
 		attempt('PRs', async () => {
 			out.prs = toPrs(await prEvents(date(o.prevFrom - 30 * DAY_S)))

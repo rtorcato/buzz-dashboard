@@ -21,6 +21,7 @@ import {
 	releaseKey,
 	releaseRow,
 } from './needs-you'
+import { buildOutsideAgents, type OutsideAgent } from './outside-agents'
 import type { Releases, RepoRelease } from './releases'
 import type { StatusFeed } from './status-feed'
 import { defined } from './test-helpers'
@@ -37,6 +38,8 @@ vi.mock('./github', () => ({ loadGitHub }))
 const loadFailing = vi.hoisted(() => vi.fn(async () => null))
 const recentBuckets = vi.hoisted(() => vi.fn(async () => []))
 vi.mock('./health-data', () => ({ loadFailing, recentBuckets }))
+const loadOutsideAgents = vi.hoisted(() => vi.fn(async (): Promise<OutsideAgent[]> => []))
+vi.mock('./outside-data', () => ({ loadOutsideAgents }))
 const loadReleases = vi.hoisted(() => vi.fn())
 vi.mock('./releases', () => ({ loadReleases }))
 
@@ -157,6 +160,7 @@ describe('mergeRow', () => {
 			)
 		).toEqual({
 			kind: 'merge',
+			source: 'github',
 			title: '2 PRs ready to merge',
 			detail: 'js-common#2, db-common#7',
 			count: 2,
@@ -202,6 +206,7 @@ describe('blockedRow', () => {
 			)
 		).toEqual({
 			kind: 'blocked',
+			source: 'github',
 			title: '2 issues blocked',
 			detail: 'js-common#5, db-common#9',
 			count: 2,
@@ -285,6 +290,38 @@ describe('getNeedsYou', () => {
 		loadGitHub.mockResolvedValue({ github: github([pr({})]), fetchedAt: '' })
 		const data = await getNeedsYou()
 		expect(data.rows.map((r) => r.kind)).toEqual(['merge'])
+	})
+
+	it('lists an outside agent that is failing turns, with its source', async () => {
+		const now = Math.floor(Date.now() / 1000)
+		loadOutsideAgents.mockResolvedValueOnce(
+			buildOutsideAgents(
+				[
+					{
+						platform: 'codex',
+						agentId: 'a1',
+						name: 'Coder',
+						events: 9,
+						last: now - 30,
+						lastKind: 'failed_turn',
+						lastTitle: 'Turn failed',
+						hourTurns: 1,
+						hourFailed: 4,
+						failedSince: now - 900,
+					},
+				],
+				now
+			)
+		)
+		const data = await getNeedsYou()
+		expect(data.rows).toHaveLength(1)
+		expect(data.rows[0]).toMatchObject({
+			kind: 'failing',
+			title: 'Coder is failing turns',
+			detail: '4 of 5 turns failed in the last hour',
+			source: 'codex',
+			href: '/agents/codex/a1',
+		})
 	})
 
 	it('lists ai-blocked issues by default', async () => {
@@ -642,6 +679,7 @@ describe('releaseRow', () => {
 		}
 		expect(releaseRow(releases)).toEqual({
 			kind: 'release',
+			source: 'github',
 			title: '3 releases waiting for your approval',
 			detail: 'lib, app',
 			count: 3,
@@ -692,6 +730,7 @@ describe('ciRow', () => {
 		})
 		expect(row).toMatchObject({
 			kind: 'ci',
+			source: 'github',
 			title: 'Red CI on main in 2 repos',
 			detail: 'lib, cli',
 			count: 2,
