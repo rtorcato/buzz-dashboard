@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { HEX64_RE } from './history-schema'
+import { HEX64_RE, PLATFORM_RE } from './history-schema'
 
 // The agent registry's write bodies and pure helpers (#221). The limits mirror
 // the CHECK constraints on the `agents` table (drizzle/0009_agents.sql); the
@@ -12,7 +12,7 @@ export const AGENT_RUNTIME_RE = /^[a-z0-9][a-z0-9-]{0,31}$/
  * Slugs no agent may take: `avatars` is a static route beside `[slug]`, so an
  * agent of that slug would be shadowed by it.
  */
-export const RESERVED_AGENT_SLUGS: ReadonlySet<string> = new Set(['avatars', 'new'])
+export const RESERVED_AGENT_SLUGS: ReadonlySet<string> = new Set(['avatars', 'new', 'links'])
 
 /** The body cap for agent writes: `instructions` alone may be 32,000 characters. */
 export const AGENT_WRITE_MAX_BYTES = 200_000
@@ -56,6 +56,29 @@ export const AgentPatchSchema = z
 	})
 	.strict()
 export type AgentPatch = z.infer<typeof AgentPatchSchema>
+
+/**
+ * The body of a signed link or unlink of an outside agent to a Buzz agent
+ * (#207). `base_revision` is the Buzz agent's record revision; 0 when it has no
+ * record yet, in which case `name` (from the relay profile) names the new one.
+ */
+export const AgentLinkSchema = z
+	.object({
+		action: z.enum(['link', 'unlink']),
+		buzz_pubkey: z.string().regex(HEX64_RE, 'buzz_pubkey is a 64-character hex key'),
+		platform: z
+			.string()
+			.regex(PLATFORM_RE, 'platform is lowercase letters, digits and dashes')
+			.refine((p) => p !== 'buzz', 'a Buzz agent cannot be linked to another Buzz agent'),
+		external_id: z
+			.string()
+			.regex(/^[\x21-\x7e]{1,128}$/, 'external_id is 1-128 printable characters'),
+		base_revision: z.number().int().min(0),
+		name: z.string().trim().min(1).max(64).optional(),
+		note: Note,
+	})
+	.strict()
+export type AgentLink = z.infer<typeof AgentLinkSchema>
 
 /** A slug from an agent's name: lowercase, dashes, a letter or digit first. */
 export function agentSlugFor(name: string, room = 0): string {

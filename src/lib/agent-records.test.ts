@@ -3,15 +3,26 @@ import { PGlite } from '@electric-sql/pglite'
 import { drizzle } from 'drizzle-orm/pglite'
 import { migrate } from 'drizzle-orm/pglite/migrator'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { AgentPatchSchema, NewAgentSchema, pickAgentSlug } from './agent-record-schema'
+import {
+	AgentLinkSchema,
+	AgentPatchSchema,
+	NewAgentSchema,
+	pickAgentSlug,
+} from './agent-record-schema'
 import type { NostrEvent } from './relay'
 
 vi.mock('server-only', () => ({}))
 vi.mock('./history', () => ({ historyDb: () => undefined }))
 
-const { applyAgentEdit, createAgent, getAgent, listAgentRevisions, listAgents } = await import(
-	'./agent-records'
-)
+const {
+	applyAgentEdit,
+	applyAgentLink,
+	createAgent,
+	getAgent,
+	linkedOutsideEvents,
+	listAgentRevisions,
+	listAgents,
+} = await import('./agent-records')
 const { exportJson, exportMarkdown, EXPORT_FIELDS, toExport } = await import('./agent-export')
 const { RegistryError } = await import('./projects')
 
@@ -94,7 +105,9 @@ afterAll(async () => {
 })
 
 beforeEach(async () => {
-	await pg.exec('DELETE FROM registry_revisions WHERE agent_id IS NOT NULL; DELETE FROM agents;')
+	await pg.exec(
+		"DELETE FROM events WHERE source = 'ingest'; DELETE FROM registry_revisions WHERE agent_id IS NOT NULL; DELETE FROM agents;"
+	)
 })
 
 describe('pickAgentSlug', () => {
@@ -364,5 +377,181 @@ describe('export (#221)', () => {
 		expect(md).toContain('## Instructions\n\nGo fast.\n\nCheck twice.')
 		expect(md).toContain('## About\n\nHi.')
 		expect(md).toContain('> Fast.')
+	})
+})
+
+describe('linking an outside agent to a Buzz agent (#207)', () => {
+	const PUB = 'd'.repeat(64)
+	const PUB2 = 'e'.repeat(64)
+	const link = (over: Record<string, unknown> = {}, hive = 'acme') =>
+		applyAgentLink(
+			hive,
+			AgentLinkSchema.parse({
+				action: 'link',
+				buzz_pubkey: PUB,
+				platform: 'cursor',
+				external_id: 'agent-1',
+				base_revision: 0,
+				name: 'Gale',
+				...over,
+			}),
+			event(),
+			db
+		)
+	const ids = async (slug: string) =>
+		(await getAgent('acme', slug, db))?.identities.map(
+			(i) => `${i.platform}:${i.externalId}${i.retiredAt ? ':retired' : ''}`
+		)
+
+	it('creates the record for a relay-only pubkey, with both links, in one go', async () => {
+		const a = await link()
+		expect(a.slug).toBe('gale')
+		expect(await ids('gale')).toEqual([`buzz:${PUB}`, 'cursor:agent-1'])
+		const log = await revisionRows('gale')
+		expect(log.map((r) => r.revision)).toEqual([1])
+		expect(log[0]?.change).toMatchObject({
+			before: null,
+			link: { platform: 'cursor', external_id: 'agent-1' },
+		})
+	})
+
+	it('rolls back the new record when the link fails', async () => {
+		await link()
+		await rejects(link({ buzz_pubkey: PUB2, name: 'Other' }), 409, /already linked/)
+		expect(await getAgent('acme', 'other', db)).toBeNull()
+		const n = await pg.query<{ n: number }>('SELECT count(*)::int AS n FROM agents')
+		expect(n.rows[0]?.n).toBe(1)
+	})
+
+	it('links to an existing record against its revision', async () => {
+		await link()
+		const a = await link({ platform: 'codex', external_id: 'x1', base_revision: 1 })
+		expect(a.revision).toBe(2)
+		expect(await ids('gale')).toEqual([`buzz:${PUB}`, 'codex:x1', 'cursor:agent-1'])
+	})
+
+	it('refuses a stale base_revision and writes nothing', async () => {
+		await link()
+		await rejects(
+			link({ platform: 'codex', external_id: 'x1', base_revision: 0 }),
+			409,
+			/changed|revision|stale|edit/i
+		)
+		expect(await ids('gale')).toEqual([`buzz:${PUB}`, 'cursor:agent-1'])
+		expect((await revisionRows('gale')).length).toBe(1)
+	})
+
+	it('refuses an outside agent that is already linked, and leaves the row', async () => {
+		await link()
+		const other = await create('Other')
+		await link({ buzz_pubkey: PUB2, name: 'Third' }).catch(() => null)
+		await rejects(
+			applyAgentLink(
+				'acme',
+				AgentLinkSchema.parse({
+					action: 'link',
+					buzz_pubkey: PUB,
+					platform: 'cursor',
+					external_id: 'agent-1',
+					base_revision: 1,
+				}),
+				event(),
+				db
+			),
+			409,
+			/already linked/
+		)
+		expect(other.slug).toBe('other')
+		expect(await ids('gale')).toEqual([`buzz:${PUB}`, 'cursor:agent-1'])
+	})
+
+	it('refuses a second live identity on one platform for one record', async () => {
+		await link()
+		await rejects(link({ external_id: 'agent-2', base_revision: 1 }), 409, /./)
+		expect(await ids('gale')).toEqual([`buzz:${PUB}`, 'cursor:agent-1'])
+	})
+
+	it('unlinks, then relinks the same outside agent to another record', async () => {
+		await link()
+		const a = await applyAgentLink(
+			'acme',
+			AgentLinkSchema.parse({
+				action: 'unlink',
+				buzz_pubkey: PUB,
+				platform: 'cursor',
+				external_id: 'agent-1',
+				base_revision: 1,
+			}),
+			event(),
+			db
+		)
+		expect(await ids('gale')).toEqual([`buzz:${PUB}`, 'cursor:agent-1:retired'])
+		expect(a.revision).toBe(2)
+		const b = await link({ buzz_pubkey: PUB2, name: 'Bolt' })
+		expect(await ids('bolt')).toEqual([`buzz:${PUB2}`, 'cursor:agent-1'])
+		expect(b.slug).toBe('bolt')
+		// Gale's retired row moved with the revived link; its history is in the log.
+		expect(await ids('gale')).toEqual([`buzz:${PUB}`])
+	})
+
+	it('needs a name for a pubkey with no record, and 404s an unlink of one', async () => {
+		await rejects(link({ name: undefined }), 400, /name is needed/)
+		await rejects(
+			applyAgentLink(
+				'acme',
+				AgentLinkSchema.parse({
+					action: 'unlink',
+					buzz_pubkey: PUB2,
+					platform: 'cursor',
+					external_id: 'z',
+					base_revision: 0,
+				}),
+				event(),
+				db
+			),
+			404,
+			/no agent/i
+		)
+	})
+
+	it('rejects a Buzz-to-Buzz link in the body', () => {
+		expect(() =>
+			AgentLinkSchema.parse({
+				action: 'link',
+				buzz_pubkey: PUB,
+				platform: 'buzz',
+				external_id: PUB2,
+				base_revision: 0,
+			})
+		).toThrow()
+	})
+
+	it('refuses a link row whose agent is in another hive (composite FK)', async () => {
+		const a = await create('Gale')
+		const id = (await pg.query<{ id: string }>(`SELECT id FROM agents WHERE slug = 'gale'`)).rows[0]
+			?.id
+		expect(a.slug).toBe('gale')
+		const err = await pg
+			.exec(
+				`INSERT INTO agent_platform_links (hive, agent_id, platform, external_id, linked_by)
+				 VALUES ('hobby', '${id}', 'cursor', 'q', '${SIGNER}')`
+			)
+			.then(
+				() => null,
+				(e: unknown) => e
+			)
+		expect(err).toBeInstanceOf(Error)
+	})
+
+	it("reads the linked outside agent's events through the join", async () => {
+		const a = await link()
+		await pg.exec(`
+			INSERT INTO events (hive, source, source_id, kind, at, platform, agent_id, actor, title) VALUES
+				('acme', 'ingest', 'cursor:e1', 'x', '2026-12-01T00:00:00Z', 'cursor', 'agent-1', 'a', 't'),
+				('acme', 'ingest', 'cursor:e2', 'x', '2026-12-02T00:00:00Z', 'cursor', 'agent-1', 'a', 't'),
+				('acme', 'ingest', 'cursor:e3', 'x', '2026-12-03T00:00:00Z', 'cursor', 'someone-else', 'a', 't');
+		`)
+		const got = await linkedOutsideEvents('acme', a.id, {}, db)
+		expect(got.map((e) => e['source_id'])).toEqual(['cursor:e2', 'cursor:e1'])
 	})
 })

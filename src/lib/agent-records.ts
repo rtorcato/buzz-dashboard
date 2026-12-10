@@ -9,7 +9,12 @@ import 'server-only'
 
 import { type SQL, sql } from 'drizzle-orm'
 import { type AgentIdentityView, type AgentView, avatarPathFor } from './agent-export'
-import { type AgentPatch, type NewAgent, pickAgentSlug } from './agent-record-schema'
+import {
+	type AgentLink,
+	type AgentPatch,
+	type NewAgent,
+	pickAgentSlug,
+} from './agent-record-schema'
 import { historyDb } from './history'
 import { RegistryError, STALE_EDIT } from './projects'
 import type { NostrEvent } from './relay'
@@ -327,6 +332,69 @@ const logRevision = (
 	`)
 
 /**
+ * Inserts an agent at revision 1 with its log row, inside the caller's
+ * transaction (which holds the create lock). The slug comes from the name,
+ * with -2, -3 on a collision.
+ */
+async function insertAgent(
+	tx: Queryable,
+	hive: string,
+	set: NewAgent['set'],
+	signed: NostrEvent,
+	note: string | undefined,
+	/** Extra keys for the log row's `change`, e.g. the link made with the record. */
+	also: Record<string, unknown> = {}
+): Promise<{ id: string; slug: string }> {
+	const f: Fields = {
+		name: set.name,
+		role: set.role ?? null,
+		about: set.about ?? null,
+		persona_line: set.persona_line ?? null,
+		instructions: set.instructions ?? null,
+		default_model: set.default_model ?? null,
+		runtime: set.runtime ?? null,
+		home_channel_id: set.home_channel_id ?? null,
+		project_id: set.project_id ?? null,
+		avatar_sha256: set.avatar_sha256 ?? null,
+		archived: false,
+	}
+	await checkNameFree(tx, hive, f.name, null)
+	await checkRefs(tx, hive, f)
+	const taken = new Set(
+		(await rows<{ slug: string }>(tx, sql`SELECT slug FROM agents WHERE hive = ${hive}`)).map(
+			(r) => r.slug
+		)
+	)
+	const slug = pickAgentSlug(f.name, taken)
+	const [made] = await rows<{ id: string }>(
+		tx,
+		sql`
+			INSERT INTO agents (hive, slug, name, role, about, persona_line, instructions,
+				default_model, runtime, home_channel_id, project_id, avatar_sha256, revision)
+			VALUES (${hive}, ${slug}, ${f.name}, ${f.role}, ${f.about}, ${f.persona_line},
+				${f.instructions}, ${f.default_model}, ${f.runtime}, ${f.home_channel_id},
+				${f.project_id}::uuid, ${f.avatar_sha256}, 1)
+			RETURNING id
+		`
+	)
+	// An insert returns the row it wrote.
+	if (!made) throw new Error('The agent was not saved.')
+	await logRevision(tx, {
+		hive,
+		agentId: made.id,
+		revision: 1,
+		signed,
+		note,
+		change: { before: null, after: { slug, ...f }, ...also },
+	})
+	return { id: made.id, slug }
+}
+
+const createLock = (tx: Queryable, hive: string) =>
+	// Two creates with one name must not both pick the same free slug.
+	tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`agent-create:${hive}`}))`)
+
+/**
  * Creates an agent from a signed event, at revision 1 with its log row (as a
  * project is). The slug comes from the name, with -2, -3 on a collision.
  */
@@ -341,51 +409,8 @@ export async function createAgent(
 		() => set.name,
 		() =>
 			db.transaction(async (tx) => {
-				// Two creates with one name must not both pick the same free slug.
-				await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`agent-create:${hive}`}))`)
-				const f: Fields = {
-					name: set.name,
-					role: set.role ?? null,
-					about: set.about ?? null,
-					persona_line: set.persona_line ?? null,
-					instructions: set.instructions ?? null,
-					default_model: set.default_model ?? null,
-					runtime: set.runtime ?? null,
-					home_channel_id: set.home_channel_id ?? null,
-					project_id: set.project_id ?? null,
-					avatar_sha256: set.avatar_sha256 ?? null,
-					archived: false,
-				}
-				await checkNameFree(tx, hive, f.name, null)
-				await checkRefs(tx, hive, f)
-				const taken = new Set(
-					(await rows<{ slug: string }>(tx, sql`SELECT slug FROM agents WHERE hive = ${hive}`)).map(
-						(r) => r.slug
-					)
-				)
-				const slug = pickAgentSlug(f.name, taken)
-				const [made] = await rows<{ id: string }>(
-					tx,
-					sql`
-						INSERT INTO agents (hive, slug, name, role, about, persona_line, instructions,
-							default_model, runtime, home_channel_id, project_id, avatar_sha256, revision)
-						VALUES (${hive}, ${slug}, ${f.name}, ${f.role}, ${f.about}, ${f.persona_line},
-							${f.instructions}, ${f.default_model}, ${f.runtime}, ${f.home_channel_id},
-							${f.project_id}::uuid, ${f.avatar_sha256}, 1)
-						RETURNING id
-					`
-				)
-				// An insert returns the row it wrote.
-				if (!made) throw new Error('The agent was not saved.')
-				await logRevision(tx, {
-					hive,
-					agentId: made.id,
-					revision: 1,
-					signed,
-					note: input.note,
-					change: { before: null, after: { slug, ...f } },
-				})
-				return slug
+				await createLock(tx, hive)
+				return (await insertAgent(tx, hive, set, signed, input.note)).slug
 			})
 	)
 	const out = await getAgent(hive, slug, db)
@@ -449,4 +474,141 @@ export async function applyAgentEdit(
 	const out = await getAgent(hive, slug, db)
 	if (!out) throw new RegistryError('No agent has that slug.', 404)
 	return out
+}
+
+/**
+ * Links an outside agent to a Buzz agent, or unlinks it (#207). The Buzz agent
+ * is named by pubkey; its record is found by its live `buzz` link, or created
+ * (named `input.name`) when the pubkey exists only on the relay. One
+ * transaction: lock the record, check `base_revision`, write the link, bump the
+ * revision and log `{link|unlink: {platform, external_id}}`. An outside agent
+ * that already has a live link is a 409, never silently moved.
+ */
+export async function applyAgentLink(
+	hive: string,
+	input: AgentLink,
+	signed: NostrEvent,
+	db: AgentDb = historyDb()
+): Promise<AgentView> {
+	const slug = await guard(
+		() => input.name ?? input.buzz_pubkey,
+		() =>
+			db.transaction(async (tx) => {
+				const find = () =>
+					rows<{ agent_id: string }>(
+						tx,
+						sql`
+							SELECT agent_id FROM agent_platform_links
+							WHERE hive = ${hive} AND platform = 'buzz'
+								AND external_id = ${input.buzz_pubkey} AND retired_at IS NULL
+						`
+					)
+				let [found] = await find()
+				let created: { id: string; slug: string } | null = null
+				if (!found) {
+					if (input.action === 'unlink') throw new RegistryError('No agent has that pubkey.', 404)
+					if (!input.name) {
+						throw new RegistryError('name is needed for an agent that has no record yet', 400)
+					}
+					await createLock(tx, hive)
+					// Another link may have made the record while this waited for the lock.
+					;[found] = await find()
+					if (!found) {
+						// One signed event is one log row, so the link rides on the create row.
+						created = await insertAgent(tx, hive, { name: input.name }, signed, input.note, {
+							[input.action]: { platform: input.platform, external_id: input.external_id },
+						})
+						await tx.execute(sql`
+							INSERT INTO agent_platform_links (hive, agent_id, platform, external_id, linked_by)
+							VALUES (${hive}, ${created.id}::uuid, 'buzz', ${input.buzz_pubkey}, ${signed.pubkey})
+						`)
+					}
+				}
+				const agentId = found?.agent_id ?? created?.id
+				if (!agentId) throw new Error('The agent was not found.')
+				const [cur] = await rows<AgentRow>(
+					tx,
+					sql`${SELECT_AGENT} WHERE a.hive = ${hive} AND a.id = ${agentId}::uuid FOR UPDATE OF a`
+				)
+				if (!cur) throw new RegistryError('No agent has that pubkey.', 404)
+				if (!created && cur.revision !== input.base_revision) {
+					throw new RegistryError(STALE_EDIT, 409)
+				}
+				const target = { platform: input.platform, external_id: input.external_id }
+				if (input.action === 'link') {
+					const [won] = await rows<{ agent_id: string }>(
+						tx,
+						sql`
+							INSERT INTO agent_platform_links (hive, agent_id, platform, external_id, linked_by)
+							VALUES (${hive}, ${agentId}::uuid, ${input.platform}, ${input.external_id}, ${signed.pubkey})
+							ON CONFLICT (hive, platform, external_id) DO UPDATE
+								SET agent_id = EXCLUDED.agent_id, linked_by = EXCLUDED.linked_by,
+									linked_at = now(), retired_at = NULL, synced = NULL, synced_at = NULL
+								WHERE agent_platform_links.retired_at IS NOT NULL
+							RETURNING agent_id
+						`
+					)
+					if (!won) {
+						throw new RegistryError(
+							`${input.platform}/${input.external_id} is already linked; unlink it first`,
+							409
+						)
+					}
+				} else {
+					const gone = await rows(
+						tx,
+						sql`
+							UPDATE agent_platform_links SET retired_at = now()
+							WHERE hive = ${hive} AND agent_id = ${agentId}::uuid AND platform = ${input.platform}
+								AND external_id = ${input.external_id} AND retired_at IS NULL
+							RETURNING 1
+						`
+					)
+					if (!gone.length) throw new RegistryError('That outside agent is not linked here.', 404)
+				}
+				// A new record carries its link in the create row, at revision 1.
+				if (!created) {
+					const revision = cur.revision + 1
+					await tx.execute(
+						sql`UPDATE agents SET revision = ${revision}, updated_at = now() WHERE id = ${agentId}::uuid`
+					)
+					await logRevision(tx, {
+						hive,
+						agentId,
+						revision,
+						signed,
+						note: input.note,
+						change: { [input.action]: target },
+					})
+				}
+				return cur.slug
+			})
+	)
+	const out = await getAgent(hive, slug, db)
+	if (!out) throw new RegistryError('No agent has that slug.', 404)
+	return out
+}
+
+/**
+ * The events of the outside agents linked to a record (#207): the read join,
+ * newest first. Buzz's own identity is not an outside platform and is skipped.
+ */
+export async function linkedOutsideEvents(
+	hive: string,
+	agentId: string,
+	{ limit = 50 }: { limit?: number } = {},
+	db: AgentDb = historyDb()
+): Promise<Record<string, unknown>[]> {
+	return rows<Record<string, unknown>>(
+		db,
+		sql`
+			SELECT e.* FROM agent_platform_links l
+			JOIN events e ON e.hive = l.hive AND e.source = 'ingest'
+				AND e.platform = l.platform AND e.agent_id = l.external_id
+			WHERE l.hive = ${hive} AND l.agent_id = ${agentId}::uuid
+				AND l.retired_at IS NULL AND l.platform <> 'buzz'
+			ORDER BY e.at DESC
+			LIMIT ${Math.min(Math.max(limit, 1), 200)}
+		`
+	)
 }
