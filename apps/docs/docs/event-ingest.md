@@ -29,7 +29,7 @@ Only the owner can manage tokens ([Owner sign-in](./owner-sign-in.md)):
 
 ### Connect an agent
 
-**Settings → Sources → Connect an agent** walks through it: pick a platform (36 to choose from, searchable, each tagged Guided or Webhook), copy the token once, name the agent and copy its snippet, then wait while the dashboard listens for that `agentId`. A second agent on a platform skips the token step. Rotate lists every agent it cuts off. Snippets are Claude Code (`settings.json`), GitHub Actions (a workflow step), and a generic webhook POST with the platform name filled in for everything else.
+**Settings → Sources → Connect an agent** walks through it: pick a platform (36 to choose from, searchable, each tagged Guided or Webhook), copy the token once, name the agent and copy its snippet, then wait while the dashboard listens for that `agentId`. A second agent on a platform skips the token step. Rotate lists every agent it cuts off. Claude Code, Codex, Cursor, Gemini CLI, GitHub Actions and Python, Node and shell scripts get a ready-made snippet ([Guided snippets](./connect-snippets.md)). Every other platform gets a generic webhook POST with its own name filled in.
 
 ## Posting an event
 

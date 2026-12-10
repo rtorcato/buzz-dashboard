@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { GUIDED_SNIPPET_PLATFORMS } from './connect-snippets'
 import { PLATFORM_RE } from './event-ingest'
 import {
 	CATEGORY_CHIPS,
@@ -92,6 +93,16 @@ describe('customPlatformError', () => {
 describe('guided tier', () => {
 	it('tags only the platforms snippetsFor has a ready-made tab for', () => {
 		const guided = PLATFORMS.filter((x) => x.tier === 'guided').map((x) => x.key)
-		expect(guided.sort()).toEqual(['claude-code', 'github-actions'])
+		expect(guided.sort()).toEqual([...GUIDED_SNIPPET_PLATFORMS].sort())
+		expect(guided.sort()).toEqual([
+			'claude-code',
+			'codex',
+			'cursor',
+			'gemini-cli',
+			'github-actions',
+			'node',
+			'python',
+			'shell',
+		])
 	})
 })
