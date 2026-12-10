@@ -49,11 +49,15 @@ import {
 	suggestedAgents,
 	suggestions,
 } from '@/lib/ask-agent'
+import { AskSignError, messageTemplate } from '@/lib/ask-sign'
+import { type Poster, useOwnerPoster } from './ask-poster'
+import { shareChannelFor, type ThreadState, useAskThread } from './ask-thread'
 
 // DESIGN.md → Ask an agent (#246). A right-hand sheet that turns a question
-// into a message for one agent. Until owner signing lands (#245) the only send
-// path is the no-session one: copy the message, open Buzz. The thread states
-// (sending, reply) are drawn from `thread` so real posting only has to set it.
+// into a message for one agent. With the owner's NIP-07 extension it signs and
+// posts in this browser and shows the agent's reply in the panel (#245's plan);
+// without a session the only send path is the fallback: copy the message, open
+// Buzz. The server never sees the text, the reply or a key.
 
 type Ask = {
 	/** Owner only. Viewers and signed-out visitors get no entry point. */
@@ -64,16 +68,15 @@ type Ask = {
 const AskCtx = createContext<Ask>({ enabled: false, open: () => {} })
 export const useAsk = () => useContext(AskCtx)
 
-export type AskThread =
-	| { phase: 'sending'; channel: string; startedAt: number }
-	| { phase: 'reply'; channel: string; from: string; text: string }
-
 export function AskProvider({
 	agents,
 	ais,
 	channels,
 	buzzUrl,
 	enabled,
+	relayUrl,
+	ownerPubkey,
+	channelIds,
 	children,
 }: {
 	agents: AskAgent[]
@@ -83,6 +86,12 @@ export function AskProvider({
 	channels: string[]
 	buzzUrl: string | null
 	enabled: boolean
+	/** The relay's ws(s) address, for the owner's browser to post to. Null: no posting. */
+	relayUrl: string | null
+	/** The signed-in owner's hex key when they signed in with Nostr; else null. */
+	ownerPubkey: string | null
+	/** The relay's channel id → name. */
+	channelIds: Record<string, string>
 	children: ReactNode
 }) {
 	const [open, setOpen] = useState(false)
@@ -110,6 +119,9 @@ export function AskProvider({
 								ais={ais}
 								channels={channels}
 								buzzUrl={buzzUrl}
+								relayUrl={relayUrl}
+								ownerPubkey={ownerPubkey}
+								channelIds={channelIds}
 								initialContext={context}
 							/>
 						)}
@@ -162,12 +174,18 @@ function AskPanel({
 	ais,
 	channels,
 	buzzUrl,
+	relayUrl,
+	ownerPubkey,
+	channelIds,
 	initialContext,
 }: {
 	agents: AskAgent[]
 	ais: PublicAi[]
 	channels: string[]
 	buzzUrl: string | null
+	relayUrl: string | null
+	ownerPubkey: string | null
+	channelIds: Record<string, string>
 	initialContext: AskContext | null
 }) {
 	const [context, setContext] = useState<AskContext | null>(initialContext)
@@ -185,14 +203,24 @@ function AskPanel({
 	const [pickerOpen, setPickerOpen] = useState(false)
 	const [channel, setChannel] = useState<string | null>(null)
 	const [copied, setCopied] = useState(false)
-	// Real posting (#245) sets this; until then it stays empty.
-	const [thread] = useState<AskThread | null>(null)
 	const [now] = useState(() => Math.floor(Date.now() / 1000))
 	const inputRef = useRef<HTMLTextAreaElement>(null)
+	const poster = useOwnerPoster(relayUrl, ownerPubkey)
 
 	const agent = agents.find((a) => a.name === asked) ?? null
 	const target = channel ?? defaultChannel(channels, context, agent)
-	const canSend = Boolean(agent && text.trim())
+	const canPost = poster.state === 'ready'
+	const { thread, sending, send } = useAskThread({
+		poster,
+		context,
+		agent: ai ? null : agent,
+		target,
+		channelIds,
+		ownerPubkey,
+		text,
+		onSent: () => setText(''),
+	})
+	const canSend = Boolean(agent && text.trim()) && !sending
 
 	useEffect(() => inputRef.current?.focus(), [])
 
@@ -307,7 +335,7 @@ function AskPanel({
 							)
 						)}
 
-						<NoSession buzzUrl={buzzUrl} />
+						{!canPost && <NoSession buzzUrl={buzzUrl} state={poster.state} />}
 					</>
 				)}
 			</div>
@@ -318,6 +346,8 @@ function AskPanel({
 					ai={ai}
 					context={context}
 					buzzUrl={buzzUrl}
+					poster={poster}
+					shareChannel={shareChannelFor(channels, context, channelIds)}
 				/>
 			) : (
 				<div className="space-y-2 border-t px-4 py-3">
@@ -337,15 +367,33 @@ function AskPanel({
 							setText(e.target.value)
 							setCopied(false)
 						}}
-						placeholder={agent ? `Ask ${agent.name}…` : 'Pick an agent, then ask…'}
+						onKeyDown={(e) => {
+							if (canPost && e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+								e.preventDefault()
+								if (canSend) void send()
+							}
+						}}
+						placeholder={
+							thread
+								? 'Reply in the thread…'
+								: agent
+									? `Ask ${agent.name}…`
+									: 'Pick an agent, then ask…'
+						}
 						aria-label="Your question"
 						className="max-h-40 min-h-20"
 					/>
-					<Button className="w-full" disabled={!canSend} onClick={handOff}>
-						{copied ? <Check aria-hidden /> : <Copy aria-hidden />}
-						{copied ? 'Copied. Open Buzz again' : 'Copy link and open Buzz'}
-						{buzzUrl && <ExternalLink aria-hidden />}
-					</Button>
+					{canPost ? (
+						<Button className="w-full" disabled={!canSend} onClick={() => void send()}>
+							{sending ? 'Posting…' : thread ? 'Reply' : `Send${agent ? ` to ${agent.name}` : ''}`}
+						</Button>
+					) : (
+						<Button className="w-full" disabled={!canSend} onClick={handOff}>
+							{copied ? <Check aria-hidden /> : <Copy aria-hidden />}
+							{copied ? 'Copied. Open Buzz again' : 'Copy link and open Buzz'}
+							{buzzUrl && <ExternalLink aria-hidden />}
+						</Button>
+					)}
 				</div>
 			)}
 		</>
@@ -535,47 +583,63 @@ function ChannelPicker({
 	)
 }
 
-function NoSession({ buzzUrl }: { buzzUrl: string | null }) {
+function NoSession({ buzzUrl, state }: { buzzUrl: string | null; state: Poster['state'] }) {
 	return (
 		<div className="space-y-1 rounded-lg border border-dashed px-3 py-3 text-xs">
 			<p className="flex items-center gap-2 font-medium">
 				<KeyRound className="size-3.5" aria-hidden />
-				No Buzz session
+				{state === 'checking' ? 'Looking for your signer…' : 'No Buzz session'}
 			</p>
 			<p className="text-muted-foreground">
-				Posting from here needs your signer, and your key stays there: the dashboard never holds it.
-				Until that is connected, copy the message and send it in Buzz
+				{state === 'mismatch'
+					? "Your extension holds a different key than the one you're signed in with. "
+					: 'Posting from here needs your Nostr extension signed in as you, and your key stays there: the dashboard never holds it. '}
+				Until then, copy the message and send it in Buzz
 				{buzzUrl ? '' : ' (set BUZZ_WEB_URL to open Buzz from here)'}.
 			</p>
 		</div>
 	)
 }
 
-function Thread({ thread, agent }: { thread: AskThread; agent: string }) {
+function Thread({ thread, agent }: { thread: ThreadState; agent: string }) {
 	const [now, setNow] = useState(() => Date.now())
+	const waiting = thread.messages.at(-1)?.from === 'you'
 	useEffect(() => {
-		if (thread.phase !== 'sending') return
+		if (!waiting) return
 		const t = setInterval(() => setNow(Date.now()), 1000)
 		return () => clearInterval(t)
-	}, [thread.phase])
-	if (thread.phase === 'sending') {
-		const s = Math.max(0, Math.round((now - thread.startedAt) / 1000))
-		return (
-			<div role="status" className="space-y-1 text-sm">
-				<p className="text-xs text-muted-foreground">Posted to #{thread.channel}</p>
-				<p className="animate-pulse text-muted-foreground">
+	}, [waiting])
+	const s = Math.max(0, Math.round((now - thread.startedAt * 1000) / 1000))
+	return (
+		<div className="space-y-2 text-sm">
+			<p className="text-xs text-muted-foreground">Posted to #{thread.channel}</p>
+			<ul className="space-y-2" aria-live="polite">
+				{thread.messages.map((m) => (
+					<li
+						key={m.id}
+						className={cn(
+							'whitespace-pre-wrap rounded-lg px-3 py-2',
+							m.from === 'you' ? 'ml-8 bg-muted' : 'border'
+						)}
+					>
+						<span className="block text-xs font-medium">{m.from === 'you' ? 'You' : agent}</span>
+						{m.text}
+					</li>
+				))}
+			</ul>
+			{waiting && (
+				<p role="status" className="animate-pulse text-muted-foreground">
 					{agent} is typing… <span className="tabular-nums">{s}s</span>
 				</p>
-				<p className="text-xs text-muted-foreground">
-					You can close this. The reply still lands in Buzz.
+			)}
+			{thread.problem && (
+				<p role="alert" className="text-xs text-destructive">
+					{thread.problem}
 				</p>
-			</div>
-		)
-	}
-	return (
-		<div className="space-y-1 rounded-lg border px-3 py-2 text-sm">
-			<p className="text-xs font-medium">{thread.from}</p>
-			<p className="whitespace-pre-wrap">{thread.text}</p>
+			)}
+			<p className="text-xs text-muted-foreground">
+				You can close this. The reply still lands in Buzz.
+			</p>
 		</div>
 	)
 }
@@ -597,17 +661,22 @@ const textOf = (m: { parts: { type: string; text?: string }[] }) =>
 
 /**
  * Your AI's answer (#246): private, streamed in the panel. Nothing goes to Buzz
- * unless the owner presses Share, which (until posting lands, #245) copies the
- * reply and opens Buzz. Output is plain text: no HTML, no remote images.
+ * unless the owner presses Share, which posts it as the owner to the item's
+ * repo channel, or copies it and opens Buzz without a signer. Output is plain text: no HTML, no remote images.
  */
 function AiBody({
 	ai,
 	context,
 	buzzUrl,
+	poster,
+	shareChannel,
 }: {
 	ai: PublicAi
 	context: AskContext | null
 	buzzUrl: string | null
+	poster: Poster
+	/** The item's repo channel, with its relay id; null when there isn't one. */
+	shareChannel: { id: string; name: string } | null
 }) {
 	const ref = useMemo(
 		() => (context ? { repo: context.repo, number: context.number, kind: context.kind } : null),
@@ -646,6 +715,25 @@ function AiBody({
 
 	const share = async () => {
 		const body = `${reply}${context ? `\n\n${context.url}` : ''}`
+		// Signed in and the item has a channel: post it as you. Otherwise copy.
+		if (poster.state === 'ready' && shareChannel) {
+			try {
+				await poster.post(
+					messageTemplate({
+						channel: shareChannel.id,
+						text: body,
+						now: Math.floor(Date.now() / 1000),
+					})
+				)
+				setCopied(true)
+				toast.success(`Shared to #${shareChannel.name}.`)
+			} catch (e) {
+				toast.error(
+					e instanceof AskSignError ? e.message : "Couldn't share it. Nothing was posted."
+				)
+			}
+			return
+		}
 		try {
 			await navigator.clipboard.writeText(body)
 			setCopied(true)
@@ -751,7 +839,9 @@ function AiBody({
 						</Button>
 						<Button variant="outline" size="sm" onClick={share}>
 							{copied ? <Check aria-hidden /> : <ExternalLink aria-hidden />}
-							Share to Buzz
+							{poster.state === 'ready' && shareChannel
+								? `Share to #${shareChannel.name}`
+								: 'Share to Buzz'}
 						</Button>
 					</div>
 				)}

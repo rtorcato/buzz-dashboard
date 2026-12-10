@@ -15,6 +15,8 @@ export type AskAgent = {
 	lastSeenAt: number | null
 	/** The channel the agent posts in most. */
 	home: string | null
+	/** Hex keys, the current one first. Needed to mention and to recognise replies. */
+	pubkeys?: string[]
 }
 
 export type AskKind = 'issue' | 'pr' | 'release' | 'gate'
@@ -113,3 +115,71 @@ export function lastSeenLabel(lastSeenAt: number | null, now: number): string {
 	if (s < 86400) return `${Math.round(s / 3600)} h ago`
 	return `${Math.round(s / 86400)} d ago`
 }
+
+// ---------------------------------------------------------------------------
+// The thread once a question is posted (#246 step 3).
+
+/** One message in the panel's thread: the owner's, or the asked agent's. */
+export type ThreadMessage = {
+	id: string
+	/** Unix seconds. */
+	at: number
+	from: 'you' | 'agent'
+	text: string
+}
+
+/** Adds `m` unless its id is already there; oldest first, ties broken by id. */
+export function mergeThread(messages: ThreadMessage[], m: ThreadMessage): ThreadMessage[] {
+	if (messages.some((x) => x.id === m.id)) return messages
+	return [...messages, m].sort((a, b) => a.at - b.at || a.id.localeCompare(b.id))
+}
+
+/** A posted question the owner's browser remembers, so closing the panel loses nothing. */
+export type StoredThread = {
+	root: string
+	channelId: string
+	channel: string
+	agent: string
+	/** Unix seconds the question went out. */
+	at: number
+	text: string
+}
+
+const HEX64 = /^[0-9a-f]{64}$/
+
+/** localStorage key: one thread per item and agent. */
+export const threadKey = (context: AskContext | null, agent: string) =>
+	`ask-thread:${context ? context.url : 'none'}:${agent.toLowerCase()}`
+
+/** The stored thread, or null for anything that isn't exactly one. */
+export function parseStoredThread(raw: string | null): StoredThread | null {
+	if (!raw) return null
+	try {
+		const v = JSON.parse(raw) as Partial<StoredThread>
+		if (
+			typeof v.root === 'string' &&
+			HEX64.test(v.root) &&
+			typeof v.channelId === 'string' &&
+			typeof v.channel === 'string' &&
+			typeof v.agent === 'string' &&
+			typeof v.at === 'number' &&
+			Number.isFinite(v.at) &&
+			typeof v.text === 'string'
+		) {
+			return {
+				root: v.root,
+				channelId: v.channelId,
+				channel: v.channel,
+				agent: v.agent,
+				at: v.at,
+				text: v.text.slice(0, 4000),
+			}
+		}
+	} catch {
+		// fall through
+	}
+	return null
+}
+
+/** Whether a stored thread is still worth reopening: threads older than a week are dropped. */
+export const threadFresh = (t: StoredThread, now: number) => now - t.at < 7 * 86_400

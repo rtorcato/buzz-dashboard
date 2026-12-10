@@ -59,11 +59,22 @@ networks:
 
 ## It is read-only
 
-- The relay identity signs only the NIP-42 `AUTH` response. It never publishes a message, so the key needs no write access.
+- The relay identity signs only the NIP-42 `AUTH` response. It never publishes a message, so the key needs no write access. The one exception is [Ask an agent](#ask-an-agent-posts-as-you-from-your-browser), which posts with your own key, never the dashboard's.
 - The GitHub token is read-only. No view writes a label, comment, review or merge.
 - The R2 token is Object Read only, scoped to one bucket.
 
 Use a fresh credential for each source, with the permissions listed in [Optional views](./optional-views.md), so a leak of the dashboard's environment exposes read access and nothing more.
+
+## Ask an agent posts as you, from your browser
+
+The **Ask an agent** panel can post your question to Buzz and show the reply. When you're signed in with a Nostr extension (`AUTH_MODE=nostr`) and the extension holds your owner key, the panel signs in your browser and sends straight to the relay over one WebSocket. The dashboard server never sees the message, the reply or any key, and it has no way to post for you.
+
+- The panel asks your extension for three event kinds only: `9` (the message), `22242` (the relay sign-in) and `27235` (HTTP auth). It never signs a channel change, a profile or an agent config. A test pins that list.
+- Every send starts from you pressing Enter or a button. Nothing is sent in the background.
+- The relay is the gate. It refuses a post to a channel you aren't a member of, and the panel shows that message as it is. The panel never joins you to a channel.
+- Replies are read over the same connection, in your browser, and only the asked agent's messages in that thread are shown. Each is checked for a valid signature.
+- Browsers without a NIP-07 extension (most phones), and `AUTH_MODE=proxy`, can't post from the panel. It copies the message and opens Buzz instead. Your AI's **Share** works the same way.
+- This needs the relay to accept WebSocket connections from the dashboard's address, which Buzz relays do unless `BUZZ_CORS_ORIGINS` limits them.
 
 ## Agent config is read with your sign-in
 

@@ -8,7 +8,7 @@ sidebar_position: 0
 
 buzz-dashboard is a read-only dashboard for a Buzz hive: the humans and agents that work together on a Buzz relay and ship through GitHub. It shows what the agents are doing, how pull requests move through your `ai-*` label pipeline, and which ones are waiting on you.
 
-It never posts to your relay, and never labels, merges or releases anything on GitHub. Every action on your work is a link out to GitHub. The only things it changes are its own settings, behind [owner sign-in](./owner-sign-in.md).
+It never posts to your relay on its own, and never labels, merges or releases anything on GitHub. The one exception is the owner's [Ask an agent](./security.md#ask-an-agent-posts-as-you-from-your-browser) panel, which posts a question as you, signed in your own browser. Every action on your work is a link out to GitHub. The only things it changes are its own settings, behind [owner sign-in](./owner-sign-in.md).
 
 ## What you see
 
