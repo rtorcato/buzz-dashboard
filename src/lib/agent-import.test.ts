@@ -109,7 +109,7 @@ describe('import', () => {
 		expect(log.rows[0]?.note).toBe('first import')
 		// The row keeps the real batch event; its key is derived per agent.
 		expect(log.rows[0]?.event_id).toBe(
-			batchEventId(log.rows[0]?.signed_event as NostrEvent, prime?.id ?? '', 1)
+			batchEventId(log.rows[0]?.signed_event as NostrEvent, prime?.id ?? '')
 		)
 	})
 
@@ -176,17 +176,20 @@ describe('import', () => {
 		expect(out.results.find((x) => x.name.startsWith('xxx'))?.reason).toMatch(/64 characters/)
 	})
 
-	it('a replay of the same batch event does not double-write', async () => {
+	it('a replay of the same batch event writes nothing, even after relay drift', async () => {
 		const r = fakeRelay([mk('e', 'Replay')])
 		const batch = event()
 		await run(r.source, {}, batch)
 		r.profiles.set(key('e'), mk('e', 'Replay', 'changed'))
 		const again = await run(r.source, {}, batch)
-		// The changed About is a legitimate update, under a new revision, so its row has a new id.
-		expect(again.results[0]?.outcome).toBe('updated')
+		expect(again.results[0]).toMatchObject({ outcome: 'skipped' })
+		expect(again.results[0]?.reason).toMatch(/already saved/)
+		const rec = await getAgent('acme', 'replay', db)
+		expect(rec?.about).toBeNull()
+		expect(rec?.revision).toBe(1)
 		const rows = await pg.query(
 			`SELECT 1 FROM registry_revisions r JOIN agents a ON a.id = r.agent_id WHERE a.slug = 'replay'`
 		)
-		expect(rows.rows).toHaveLength(2)
+		expect(rows.rows).toHaveLength(1)
 	})
 })

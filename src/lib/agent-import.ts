@@ -129,8 +129,8 @@ export type ImportOutcome = {
 }
 
 /** The registry_revisions id for one agent of a batch. */
-export const batchEventId = (batch: NostrEvent, agentId: string, revision: number) =>
-	createHash('sha256').update(`${batch.id}:${agentId}:${revision}`).digest('hex')
+export const batchEventId = (batch: NostrEvent, agentId: string) =>
+	createHash('sha256').update(`import:${batch.id}:${agentId}`).digest('hex')
 
 const logRow = (
 	tx: Queryable,
@@ -146,11 +146,23 @@ const logRow = (
 	tx.execute(sql`
 		INSERT INTO registry_revisions
 			(event_id, hive, agent_id, revision, signer_pubkey, note, change, signed_event)
-		VALUES (${batchEventId(e.batch, e.agentId, e.revision)}, ${e.hive}, ${e.agentId}::uuid,
+		VALUES (${batchEventId(e.batch, e.agentId)}, ${e.hive}, ${e.agentId}::uuid,
 			${e.revision}, ${e.batch.pubkey}, ${e.note ?? 'import'},
 			${JSON.stringify({ ...e.change, batch: { event_id: e.batch.id } })}::jsonb,
 			${JSON.stringify(e.batch)}::jsonb)
 	`)
+
+class LinkRaceError extends Error {
+	constructor() {
+		super('it is already linked to a record')
+	}
+}
+
+const isDbError = (err: unknown, code: string, constraint?: string): boolean => {
+	const e = err as { code?: string; constraint?: string; cause?: unknown }
+	if (e?.code === code) return !constraint || e.constraint === constraint
+	return e?.cause ? isDbError(e.cause, code, constraint) : false
+}
 
 const skipped = (a: RelayAgent, reason: string, slug: string | null = null): ImportOutcome => ({
 	pubkey: a.pubkey,
@@ -214,7 +226,8 @@ async function createOne(
 			RETURNING 1
 		`
 	)
-	if (!linkRow.length) return skipped(agent, 'it is already linked to a record')
+	// Throw, not return: returning would commit the agent row just inserted, unlinked.
+	if (!linkRow.length) throw new LinkRaceError()
 	await logRow(tx, {
 		hive,
 		agentId: made.id,
@@ -361,6 +374,14 @@ export async function applyImport(
 				})
 			)
 		} catch (err) {
+			if (err instanceof LinkRaceError) {
+				results.push(skipped(agent, err.message, item.slug))
+				continue
+			}
+			if (isDbError(err, '23505', 'registry_revisions_pkey')) {
+				results.push(skipped(agent, 'this change was already saved', item.slug))
+				continue
+			}
 			// One agent failing (a race, a constraint) must not stop the rest.
 			console.error(`agent import: ${agent.pubkey} failed`, err)
 			results.push(skipped(agent, 'it could not be saved', item.slug))
