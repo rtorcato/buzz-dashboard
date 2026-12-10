@@ -63,27 +63,72 @@ export const testPost = (i: SnippetInput) =>
 	curlLine(i, 'note', `Hello from ${platformName(i.platform)}`)
 
 /**
- * The Authorization header as one shell word. A known token is inlined; the
- * placeholder stays in double quotes so it expands where HIVE_EVT_TOKEN is set.
+ * Where the Codex, Cursor and Gemini CLI hooks read the token: a curl config
+ * file (`curl -K`) holding the Authorization header, mode 600. Inlining the
+ * token in the hook command would show it in `ps` for as long as the hook's
+ * `sh -c` runs, and would put it in a config file that might be shared.
  */
-function authArg(i: SnippetInput): string {
-	return i.token
-		? shQuote(`Authorization: Bearer ${i.token}`)
-		: `"Authorization: Bearer ${TOKEN_VAR}"`
-}
+export const TOKEN_FILE = '$HOME/.config/buzz-dashboard/hive-evt.curlrc'
 
 /**
  * A self-contained curl for hooks whose environment we can't count on (Codex
- * filters variables named *TOKEN*, Gemini CLI sanitizes it): URL and token
- * inline, a 10 s cap so a slow dashboard never stalls the agent.
+ * filters variables named *TOKEN*, Gemini CLI sanitizes it): the URL inline,
+ * the token from TOKEN_FILE, a 10 s cap so a slow dashboard never stalls the
+ * agent.
  */
 export function inlineCurl(i: SnippetInput, kind: string, title: string): string {
-	return `curl -fsS -m 10 ${shQuote(i.endpoint)} -H ${authArg(i)} --json ${shQuote(eventBody(i, kind, title))}`
+	return `curl -fsS -m 10 -K "${TOKEN_FILE}" ${shQuote(i.endpoint)} --json ${shQuote(eventBody(i, kind, title))}`
+}
+
+/**
+ * The commands that write TOKEN_FILE. `printf` is a shell builtin, so the token
+ * never lands in a process's argv; umask 077 and chmod keep the file private.
+ * A known token is inlined; the placeholder expands where HIVE_EVT_TOKEN is set,
+ * and an unset one stops the snippet before it overwrites a working file.
+ */
+function tokenFileSnippet(i: SnippetInput): Snippet {
+	const token = i.token ? shQuote(i.token) : `"${TOKEN_VAR}"`
+	return {
+		id: 'token-file',
+		label: 'Token file',
+		note: `Run once on the machine running ${i.agent}. The hook reads the token from this file, so it never appears in the hook command or in ps.`,
+		lang: 'sh',
+		code: [
+			...(i.token ? [] : [': "${HIVE_EVT_TOKEN:?set HIVE_EVT_TOKEN first}"']),
+			'mkdir -p "$HOME/.config/buzz-dashboard"',
+			`(umask 077; printf 'header = "Authorization: Bearer %s"\\n' ${token} > "${TOKEN_FILE}")`,
+			`chmod 600 "${TOKEN_FILE}"`,
+		].join('\n'),
+	}
 }
 
 /** The curl for a hook that must print a JSON object and never fail the turn. */
 const jsonHookCommand = (i: SnippetInput, kind: string, title: string) =>
 	`${inlineCurl(i, kind, title)} >/dev/null 2>&1; echo '{}'`
+
+/**
+ * A TOML basic string. JSON's escapes are close but not enough: TOML forbids a
+ * raw DEL and a `\u` escape of a surrogate, so control characters and DEL are
+ * escaped and a lone surrogate becomes U+FFFD.
+ */
+export function tomlString(s: string): string {
+	let out = '"'
+	for (const ch of s) {
+		const c = ch.codePointAt(0) ?? 0
+		// for...of yields a lone surrogate as one code unit.
+		if (c >= 0xd800 && c <= 0xdfff) out += '\ufffd'
+		else if (ch === '"') out += '\\"'
+		else if (ch === '\\') out += '\\\\'
+		else if (ch === '\n') out += '\\n'
+		else if (ch === '\t') out += '\\t'
+		else if (c < 0x20 || c === 0x7f) out += `\\u${c.toString(16).padStart(4, '0')}`
+		else out += ch
+	}
+	return `${out}"`
+}
+
+/** A TOML inline array of strings. */
+const tomlArray = (xs: string[]) => `[${xs.map(tomlString).join(', ')}]`
 
 function codexNotify(i: SnippetInput): Snippet {
 	// Codex runs notify as argv and appends the turn's JSON as one more
@@ -99,8 +144,7 @@ function codexNotify(i: SnippetInput): Snippet {
 		label: 'config.toml',
 		note: `~/.codex/config.toml on the machine running ${i.agent}, above any [table]. Codex runs it after each turn.`,
 		lang: 'toml',
-		// A JSON array of strings is a valid TOML inline array.
-		code: `notify = ${JSON.stringify(argv)}`,
+		code: `notify = ${tomlArray(argv)}`,
 	}
 }
 
@@ -289,16 +333,20 @@ const GUIDED: Record<string, (i: SnippetInput) => Snippet> = {
 	shell: shellLine,
 }
 
+/** The Guided platforms whose hook reads TOKEN_FILE. */
+const TOKEN_FILE_PLATFORMS = new Set(['codex', 'cursor', 'gemini-cli'])
+
 /** The platforms with a ready-made tab, for the picker's Guided tag. */
 export const GUIDED_SNIPPET_PLATFORMS = Object.keys(GUIDED)
 
 /**
  * The tabs for a platform: its ready-made snippet when it has one, then
- * Environment and the generic curl POST with the platform name in the title.
+ * the token file for hooks that read one, Environment and the generic curl POST with the platform name in the title.
  */
 export function snippetsFor(i: SnippetInput): Snippet[] {
 	const guided = GUIDED[i.platform]
-	return [...(guided ? [guided(i)] : []), envSnippet(i), curlSnippet(i)]
+	const tokenFile = TOKEN_FILE_PLATFORMS.has(i.platform) ? [tokenFileSnippet(i)] : []
+	return [...(guided ? [guided(i)] : []), ...tokenFile, envSnippet(i), curlSnippet(i)]
 }
 
 /** A stable agent ID from a display name: lowercase, dashes, up to 64 characters. */
