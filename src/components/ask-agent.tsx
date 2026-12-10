@@ -210,7 +210,7 @@ function AskPanel({
 	const agent = agents.find((a) => a.name === asked) ?? null
 	const target = channel ?? defaultChannel(channels, context, agent)
 	const canPost = poster.state === 'ready'
-	const { thread, sending, send } = useAskThread({
+	const { thread, sending, send, reset } = useAskThread({
 		poster,
 		context,
 		agent: ai ? null : agent,
@@ -313,7 +313,7 @@ function AskPanel({
 				{ai ? null : (
 					<>
 						{thread ? (
-							<Thread thread={thread} agent={asked ?? ''} />
+							<Thread thread={thread} agent={asked ?? ''} onNew={reset} />
 						) : (
 							text === '' && (
 								<ul className="flex flex-wrap gap-2" aria-label="Suggested questions">
@@ -353,7 +353,10 @@ function AskPanel({
 				<div className="space-y-2 border-t px-4 py-3">
 					<p className="text-xs text-muted-foreground">
 						Posts to{' '}
-						{target ? (
+						{thread ? (
+							// A thread stays in its channel; start a new one to pick another.
+							<span className="font-mono">#{thread.channel}</span>
+						) : target ? (
 							<ChannelPicker channels={channels} value={target} onChange={setChannel} />
 						) : (
 							<span>a channel you pick in Buzz</span>
@@ -601,7 +604,15 @@ function NoSession({ buzzUrl, state }: { buzzUrl: string | null; state: Poster['
 	)
 }
 
-function Thread({ thread, agent }: { thread: ThreadState; agent: string }) {
+function Thread({
+	thread,
+	agent,
+	onNew,
+}: {
+	thread: ThreadState
+	agent: string
+	onNew: () => void
+}) {
 	const [now, setNow] = useState(() => Date.now())
 	const waiting = thread.messages.at(-1)?.from === 'you'
 	useEffect(() => {
@@ -609,7 +620,9 @@ function Thread({ thread, agent }: { thread: ThreadState; agent: string }) {
 		const t = setInterval(() => setNow(Date.now()), 1000)
 		return () => clearInterval(t)
 	}, [waiting])
-	const s = Math.max(0, Math.round((now - thread.startedAt * 1000) / 1000))
+	// The timer counts from the latest question, not the first.
+	const since = thread.messages.at(-1)?.at ?? thread.startedAt
+	const s = Math.max(0, Math.round((now - since * 1000) / 1000))
 	return (
 		<div className="space-y-2 text-sm">
 			<p className="text-xs text-muted-foreground">Posted to #{thread.channel}</p>
@@ -638,7 +651,10 @@ function Thread({ thread, agent }: { thread: ThreadState; agent: string }) {
 				</p>
 			)}
 			<p className="text-xs text-muted-foreground">
-				You can close this. The reply still lands in Buzz.
+				You can close this. The reply still lands in Buzz.{' '}
+				<button type="button" onClick={onNew} className="underline hover:text-foreground">
+					Start a new thread
+				</button>
 			</p>
 		</div>
 	)

@@ -69,7 +69,7 @@ Use a fresh credential for each source, with the permissions listed in [Optional
 
 The **Ask an agent** panel can post your question to Buzz and show the reply. When you're signed in with a Nostr extension (`AUTH_MODE=nostr`) and the extension holds your owner key, the panel signs in your browser and sends straight to the relay over one WebSocket. The dashboard server never sees the message, the reply or any key, and it has no way to post for you.
 
-- The panel asks your extension for three event kinds only: `9` (the message), `22242` (the relay sign-in) and `27235` (HTTP auth). It never signs a channel change, a profile or an agent config. A test pins that list.
+- The panel asks your extension for two event kinds only: `9` (the message) and `22242` (the relay sign-in). It never signs a channel change, a profile or an agent config. A test pins that list.
 - Every send starts from you pressing Enter or a button. Nothing is sent in the background.
 - The relay is the gate. It refuses a post to a channel you aren't a member of, and the panel shows that message as it is. The panel never joins you to a channel.
 - Replies are read over the same connection, in your browser, and only the asked agent's messages in that thread are shown. Each is checked for a valid signature.

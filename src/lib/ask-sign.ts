@@ -13,15 +13,13 @@ import { CHANNEL_ID } from './channel-admin'
 export const MESSAGE_KIND = 9
 /** NIP-42 relay AUTH. */
 export const AUTH_KIND = 22242
-/** NIP-98 HTTP auth, for the HTTP fallback. */
-export const HTTP_AUTH_KIND = 27235
 
 /**
  * The only kinds this panel may ask the owner's signer for. Every send starts
  * from a key press; nothing here can sign a channel change, a profile or an
  * agent config.
  */
-export const ALLOWED_KINDS: readonly number[] = [MESSAGE_KIND, AUTH_KIND, HTTP_AUTH_KIND]
+export const ALLOWED_KINDS: readonly number[] = [MESSAGE_KIND, AUTH_KIND]
 
 /** The relay's content cap for a message, in bytes. */
 export const MESSAGE_MAX_BYTES = 64 * 1024
@@ -102,12 +100,15 @@ export function authTemplate(relay: string, challenge: string, now: number): Eve
 	return template
 }
 
+/** How far before the question to look, so a browser clock running ahead hides nothing. */
+export const REPLY_SKEW_SECONDS = 300
+
 /** The REQ filter for replies in one thread, from the moment the question went out. */
 export const replyFilter = (channel: string, root: string, since: number) => ({
 	kinds: [MESSAGE_KIND],
 	'#h': [channel],
 	'#e': [root],
-	since,
+	since: Math.max(0, since - REPLY_SKEW_SECONDS),
 })
 
 /** The channel id for a channel name, from the relay's id → name map. */

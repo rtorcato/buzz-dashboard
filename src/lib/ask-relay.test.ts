@@ -138,4 +138,57 @@ describe('openAskSocket', () => {
 		await expect(p).resolves.toBeDefined()
 		vi.useRealTimers()
 	})
+
+	it('gives up when the relay never answers the sign-in', async () => {
+		vi.useFakeTimers()
+		const ws = new FakeSocket()
+		const p = openAskSocket('wss://relay.example', signer, () => ws)
+		const caught = p.catch((e) => e)
+		ws.onopen?.()
+		ws.push(['AUTH', 'c'])
+		await vi.advanceTimersByTimeAsync(11_000)
+		expect(await caught).toMatchObject({ message: expect.stringContaining('sign-in') })
+		expect(ws.readyState).toBe(3)
+		vi.useRealTimers()
+	})
+
+	it('gives up when the connection never opens', async () => {
+		vi.useFakeTimers()
+		const ws = new FakeSocket()
+		const p = openAskSocket('wss://relay.example', signer, () => ws)
+		const caught = p.catch((e) => e)
+		await vi.advanceTimersByTimeAsync(11_000)
+		expect(await caught).toBeInstanceOf(AskSignError)
+		vi.useRealTimers()
+	})
+
+	it('reports a drop once, and not a close it asked for', async () => {
+		const onDrop = vi.fn()
+		const ws = new FakeSocket()
+		ws.onSend = (f) => {
+			if (f[0] === 'AUTH') ws.push(['OK', (f[1] as { id: string }).id, true, ''])
+		}
+		const p = openAskSocket('wss://relay.example', signer, () => ws, { onDrop })
+		ws.onopen?.()
+		ws.push(['AUTH', 'c'])
+		const socket = await p
+		expect(socket.isOpen()).toBe(true)
+		ws.readyState = 3
+		ws.onclose?.()
+		expect(onDrop).toHaveBeenCalledTimes(1)
+		expect(socket.isOpen()).toBe(false)
+
+		const ws2 = new FakeSocket()
+		ws2.onSend = (f) => {
+			if (f[0] === 'AUTH') ws2.push(['OK', (f[1] as { id: string }).id, true, ''])
+		}
+		const onDrop2 = vi.fn()
+		const p2 = openAskSocket('wss://relay.example', signer, () => ws2, { onDrop: onDrop2 })
+		ws2.onopen?.()
+		ws2.push(['AUTH', 'c'])
+		const s2 = await p2
+		s2.close()
+		ws2.onclose?.()
+		expect(onDrop2).not.toHaveBeenCalled()
+	})
 })

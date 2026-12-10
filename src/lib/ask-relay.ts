@@ -4,7 +4,7 @@
 // thread. The dashboard server is not in the path: it never sees either text.
 //
 // Browser only. Every signature goes through `signEvent` with a template from
-// ask-sign.ts, which refuses any kind but 9, 22242 and 27235.
+// ask-sign.ts, which refuses any kind but 9 and 22242.
 
 import { verifyEvent } from 'nostr-tools/pure'
 import { AskSignError, assertAllowedKind, authTemplate } from './ask-sign'
@@ -38,13 +38,22 @@ export type AskSocket = {
 		onEvent: (e: SignedEvent) => void,
 		onClosed?: (why: string) => void
 	): () => void
+	/** False once the connection has dropped or been closed; open a new one then. */
+	isOpen(): boolean
 	close(): void
+}
+
+export type AskSocketOptions = {
+	/** Called once when a signed-in connection drops by itself (not through `close()`). */
+	onDrop?: () => void
 }
 
 const OPEN = 1
 /** How long to wait for the relay's AUTH challenge before assuming none is needed. */
 const CHALLENGE_MS = 4_000
 const OK_MS = 10_000
+/** How long to wait for the connection to open at all. */
+const OPEN_MS = 10_000
 
 const now = () => Math.floor(Date.now() / 1000)
 
@@ -84,7 +93,8 @@ const isSigned = (e: unknown): e is SignedEvent =>
 export function openAskSocket(
 	url: string,
 	signer: AskSigner,
-	factory: SocketFactory = (u) => new WebSocket(u) as unknown as SocketLike
+	factory: SocketFactory = (u) => new WebSocket(u) as unknown as SocketLike,
+	options: AskSocketOptions = {}
 ): Promise<AskSocket> {
 	return new Promise((resolve, reject) => {
 		let ws: SocketLike
@@ -96,25 +106,34 @@ export function openAskSocket(
 		}
 		let ready = false
 		let settled = false
-		let challengeTimer: ReturnType<typeof setTimeout> | undefined
+		let closedByUs = false
+		// One guard at a time: the connection opening, then the sign-in answered.
+		let guard: ReturnType<typeof setTimeout> | undefined
 		const waiting = new Map<string, { ok: () => void; fail: (e: Error) => void }>()
 		const subs = new Map<
 			string,
-			{ onEvent: (e: SignedEvent) => void; onClosed?: (w: string) => void }
+			{ onEvent: (e: SignedEvent) => void; onClosed?: (w: string, dropped: boolean) => void }
 		>()
 		let authId: string | null = null
 
 		const fail = (e: Error) => {
-			clearTimeout(challengeTimer)
+			clearTimeout(guard)
 			if (!settled) {
 				settled = true
 				reject(e)
+				// A connection that never signed in is no use to anyone.
+				closedByUs = true
+				try {
+					ws.close()
+				} catch {
+					// already gone
+				}
 			}
 			for (const w of waiting.values()) w.fail(e)
 			waiting.clear()
 		}
 		const done = () => {
-			clearTimeout(challengeTimer)
+			clearTimeout(guard)
 			if (settled) return
 			settled = true
 			ready = true
@@ -161,22 +180,31 @@ export function openAskSocket(
 					if (ws.readyState === OPEN) send(['CLOSE', id])
 				}
 			},
+			isOpen: () => ready && ws.readyState === OPEN,
 			close() {
+				closedByUs = true
 				subs.clear()
 				ws.close()
 			},
 		}
 
+		guard = setTimeout(
+			() => fail(new AskSignError("Can't reach the Buzz relay from this browser.")),
+			OPEN_MS
+		)
 		ws.onopen = () => {
 			// A relay that wants a sign-in sends a challenge straight away.
-			challengeTimer = setTimeout(done, CHALLENGE_MS)
+			clearTimeout(guard)
+			guard = setTimeout(done, CHALLENGE_MS)
 		}
 		ws.onerror = () => fail(new AskSignError("Can't reach the Buzz relay from this browser."))
 		ws.onclose = () => {
 			const gone = new AskSignError('The connection to Buzz dropped. Try again.')
+			const wasReady = ready
 			ready = false
 			fail(gone)
-			for (const s of subs.values()) s.onClosed?.('The connection to Buzz dropped.')
+			for (const s of subs.values()) s.onClosed?.('The connection to Buzz dropped.', true)
+			if (wasReady && !closedByUs) options.onDrop?.()
 		}
 		ws.onmessage = (msg) => {
 			let frame: unknown
@@ -188,11 +216,16 @@ export function openAskSocket(
 			if (!Array.isArray(frame)) return
 			const [type, a, b, c] = frame as unknown[]
 			if (type === 'AUTH' && typeof a === 'string') {
-				clearTimeout(challengeTimer)
+				clearTimeout(guard)
 				signer
 					.signEvent(authTemplate(url, a, now()))
 					.then((event) => {
 						authId = event.id
+						// A relay that never answers the sign-in must not hang the panel.
+						guard = setTimeout(
+							() => fail(new AskSignError("The relay didn't answer your sign-in. Try again.")),
+							OK_MS
+						)
 						send(['AUTH', event])
 					})
 					.catch(() =>
@@ -214,7 +247,7 @@ export function openAskSocket(
 				// A relay is trusted to route, not to vouch for who wrote what.
 				if (verifyEvent(b as never)) subs.get(a)?.onEvent(b)
 			} else if (type === 'CLOSED' && typeof a === 'string') {
-				subs.get(a)?.onClosed?.(said(b) ? said(b) : 'Buzz closed the reply stream.')
+				subs.get(a)?.onClosed?.(said(b) ? said(b) : 'Buzz closed the reply stream.', false)
 				subs.delete(a)
 			}
 		}

@@ -106,7 +106,12 @@ export function useAskThread(opts: {
 								: cur
 						)
 					},
-					(why) => setThread((cur) => (cur && cur.root === t.root ? { ...cur, problem: why } : cur))
+					(status) =>
+						setThread((cur) =>
+							cur && cur.root === t.root
+								? { ...cur, problem: status.live ? null : status.why }
+								: cur
+						)
 				)
 				if (isLive()) stop.current = off
 				else off()
@@ -151,6 +156,20 @@ export function useAskThread(opts: {
 			stop.current = null
 		}
 	}, [ready, key, agentKeys, follow])
+
+	/** Forgets the thread and starts a new question, possibly in another channel. */
+	const reset = useCallback(() => {
+		stop.current?.()
+		stop.current = null
+		if (key) {
+			try {
+				localStorage.removeItem(key)
+			} catch {
+				// nothing stored to remove
+			}
+		}
+		setThread(null)
+	}, [key])
 
 	const send = useCallback(async () => {
 		if (!agent || !key || !text.trim() || sending) return
@@ -229,5 +248,5 @@ export function useAskThread(opts: {
 		}
 	}, [agent, key, text, sending, thread, target, channelIds, context, poster, follow, onSent])
 
-	return { thread, sending, send }
+	return { thread, sending, send, reset }
 }

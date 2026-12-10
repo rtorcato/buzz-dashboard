@@ -66,8 +66,8 @@ describe('messageTemplate', () => {
 })
 
 describe('allowed kinds', () => {
-	it('allows only messages and the two auth kinds', () => {
-		expect([...ALLOWED_KINDS].sort((a, b) => a - b)).toEqual([9, 22242, 27235])
+	it('allows only messages and the relay AUTH', () => {
+		expect([...ALLOWED_KINDS].sort((a, b) => a - b)).toEqual([9, 22242])
 		for (const k of [0, 1, 5, 9000, 9002, 9007, 30078, 31337, 44200]) {
 			expect(() => assertAllowedKind(k)).toThrow(AskSignError)
 		}
@@ -93,12 +93,14 @@ describe('authTemplate and replyFilter', () => {
 	})
 
 	it('filters replies to one thread in one channel', () => {
-		expect(replyFilter('chan-1', hex('c'), 50)).toEqual({
+		expect(replyFilter('chan-1', hex('c'), 1000)).toEqual({
 			kinds: [9],
 			'#h': ['chan-1'],
 			'#e': [hex('c')],
-			since: 50,
+			// Five minutes early, so a browser clock running ahead hides nothing.
+			since: 700,
 		})
+		expect(replyFilter('chan-1', hex('c'), 50).since).toBe(0)
 	})
 })
 
