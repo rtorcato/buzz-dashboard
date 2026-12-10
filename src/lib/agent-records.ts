@@ -263,6 +263,15 @@ async function guard<T>(name: () => string, run: () => Promise<T>): Promise<T> {
 		if (isDbError(err, '23505', 'agents_hive_slug_uq')) {
 			throw new RegistryError('An agent already has that slug.', 409)
 		}
+		if (isDbError(err, '23505', 'agent_platform_links_live_uq')) {
+			throw new RegistryError(
+				'This agent already has a live link on that platform; unlink it first.',
+				409
+			)
+		}
+		if (isDbError(err, '23505', 'agent_platform_links_pk')) {
+			throw new RegistryError('That identity is already linked; unlink it first.', 409)
+		}
 		if (isDbError(err, '23505')) throw new RegistryError(STALE_EDIT, 409)
 		if (isDbError(err, '23503', 'agents_avatar_fk')) {
 			throw new RegistryError('unknown avatar: upload it first', 400)
@@ -510,6 +519,9 @@ export async function applyAgentLink(
 					if (!input.name) {
 						throw new RegistryError('name is needed for an agent that has no record yet', 400)
 					}
+					if (input.base_revision !== 0) {
+						throw new RegistryError('That agent has no record yet; send base_revision 0.', 409)
+					}
 					await createLock(tx, hive)
 					// Another link may have made the record while this waited for the lock.
 					;[found] = await find()
@@ -521,6 +533,10 @@ export async function applyAgentLink(
 						await tx.execute(sql`
 							INSERT INTO agent_platform_links (hive, agent_id, platform, external_id, linked_by)
 							VALUES (${hive}, ${created.id}::uuid, 'buzz', ${input.buzz_pubkey}, ${signed.pubkey})
+							ON CONFLICT (hive, platform, external_id) DO UPDATE
+								SET agent_id = EXCLUDED.agent_id, linked_by = EXCLUDED.linked_by,
+									linked_at = now(), retired_at = NULL, synced = NULL, synced_at = NULL
+								WHERE agent_platform_links.retired_at IS NOT NULL
 						`)
 					}
 				}

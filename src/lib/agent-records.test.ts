@@ -467,7 +467,11 @@ describe('linking an outside agent to a Buzz agent (#207)', () => {
 
 	it('refuses a second live identity on one platform for one record', async () => {
 		await link()
-		await rejects(link({ external_id: 'agent-2', base_revision: 1 }), 409, /./)
+		await rejects(
+			link({ external_id: 'agent-2', base_revision: 1 }),
+			409,
+			/live link on that platform/
+		)
 		expect(await ids('gale')).toEqual([`buzz:${PUB}`, 'cursor:agent-1'])
 	})
 
@@ -512,6 +516,14 @@ describe('linking an outside agent to a Buzz agent (#207)', () => {
 			404,
 			/no agent/i
 		)
+	})
+
+	it('needs base_revision 0 to create a record, and revives a retired buzz row', async () => {
+		await rejects(link({ base_revision: 3 }), 409, /base_revision 0/)
+		await link()
+		await pg.exec(`UPDATE agent_platform_links SET retired_at = now() WHERE platform = 'buzz'`)
+		const b = await link({ name: 'Gale Two', external_id: 'agent-9', platform: 'codex' })
+		expect(await ids(b.slug)).toEqual([`buzz:${PUB}`, 'codex:agent-9'])
 	})
 
 	it('rejects a Buzz-to-Buzz link in the body', () => {
