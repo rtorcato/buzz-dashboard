@@ -12,7 +12,12 @@ export const AGENT_RUNTIME_RE = /^[a-z0-9][a-z0-9-]{0,31}$/
  * Slugs no agent may take: `avatars` is a static route beside `[slug]`, so an
  * agent of that slug would be shadowed by it.
  */
-export const RESERVED_AGENT_SLUGS: ReadonlySet<string> = new Set(['avatars', 'new', 'links'])
+export const RESERVED_AGENT_SLUGS: ReadonlySet<string> = new Set([
+	'avatars',
+	'new',
+	'links',
+	'import',
+])
 
 /** The body cap for agent writes: `instructions` alone may be 32,000 characters. */
 export const AGENT_WRITE_MAX_BYTES = 200_000
@@ -105,3 +110,9 @@ export function pickAgentSlug(name: string, taken: ReadonlySet<string>): string 
 		if (free(candidate)) return candidate
 	}
 }
+
+/** The limits an imported relay profile must meet to become a record. */
+export const AgentFieldsSchemaLimits = z.object({
+	name: z.string().trim().min(1, 'it has no name').max(64, 'its name is over 64 characters'),
+	about: text(4000).nullable(),
+})
