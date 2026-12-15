@@ -16,6 +16,7 @@ The design spec for buzz-dashboard. Read it before writing any UI code, and keep
 - **Update:** the reworked setup Owner step (#175), approved by rtorcato on 2026-11-20. It replaces the extension signing flow with copy key, authorize in Buzz desktop, paste the proof.
 - **Update:** Settings → Sources → Connect an agent (#208), to the v3 boards signed off by rtorcato on 2026-12-01 in #201: a searchable platform picker with category chips and Guided or Webhook tags, then Token, Connect, Waiting and First event. Marks are bundled in `public/platform-logos` (Simple Icons, CC0; LobeHub Icons, MIT) and shared through `<SourceBadge>`.
 - **Update:** the Edit profile modal (#113) redrawn in the Obsidian look, approved by rtorcato on 2026-11-21. It adds the Desktop path as chips and a rename hint, and drops the "within a minute" caveat now that #112 has shipped. Its motion stays the plain fade and scale.
+- **Update:** the Jobs page (#108): the read-only page, approved by rtorcato on 2026-11-20, and the owner's run, dry run, pause and resume, approved on 2026-12-15 (see Jobs).
 - **Mockups:** kept outside the repo and not linked from it. This file is the spec, so build from the text below.
 
 ## Obsidian redesign (2026-11-19)
@@ -98,7 +99,7 @@ These replace the matching `.dark` values in Tokens. The `:root` light values ar
   - **Cost chip**, unchanged, and still absent without a cost source.
   - A solid violet **Open in Buzz** button (`external-link`). The mockup's "Dispatch" label is dropped: the button only opens Buzz. Posting from the dashboard exists only in Ask an agent (see Read-only rule). It opens `BUZZ_WEB_URL`. Without that setting the button is not shown.
   - **Phones:** the search field becomes a `search` icon button that opens the palette, and Open in Buzz becomes an icon button with `aria-label="Open in Buzz"`.
-- **Sidebar:** the hive switcher stays at the top. The Views group is Overview, Agents, Pipeline, Health, Cost, Timeline, Releases and Media. Health and Cost still appear only with the history store. There is no Needs you item, because Needs you lives on Overview, and its counts stay on the views that own the items. Counts are solid `--primary` pills with white text, or solid `--destructive` with `--destructive-foreground` text when they are failures. The selected item gets the `--chip` fill and a 1px inset border. The footer is unchanged: the sign-in block, the "Read-only" or role line, then Settings. There is no "Workspace" group.
+- **Sidebar:** the hive switcher stays at the top. The Views group is Overview, Agents, Pipeline, Health, Cost, Timeline, Releases, Jobs and Media. Health and Cost still appear only with the history store. There is no Needs you item, because Needs you lives on Overview, and its counts stay on the views that own the items. Counts are solid `--primary` pills with white text, or solid `--destructive` with `--destructive-foreground` text when they are failures. The selected item gets the `--chip` fill and a 1px inset border. The footer is unchanged: the sign-in block, the "Read-only" or role line, then Settings. There is no "Workspace" group.
 
 ### Agent page
 
@@ -123,9 +124,9 @@ Phones follow the existing phone rules in each section, one column. The Overview
 
 It's a glanceable ops screen, and it answers one question first: **"does anything need me right now?"** The **Needs you** card sits at the top of Overview, the landing page (#190). It starts as a one-row banner with the same items, which expands to the full card (see Obsidian redesign). Everything else is detail.
 
-The app is read-only toward the hive. Every action on GitHub, npm or Buzz is an outbound link, marked with the `external-link` icon, and the dashboard never posts to the relay or GitHub, with two exceptions. The first is the opt-in Buzz DM alert channel (#45), which sends only to the owner with a posting key of its own, never the hive's. The second is **Ask an agent** (#246): it posts only when the owner presses Enter, only as the owner, and only to channels the owner is already in. The owner's NIP-07 extension signs in the browser and the browser talks to the relay directly: the dashboard server never sees the message, the reply or a key, and it can't post for the owner. The panel can ask the extension for kinds 9 (message) and 22242 (relay sign-in) and nothing else. Without a Nostr sign-in and an extension holding the owner's key (for example under `AUTH_MODE=proxy`, or on a phone) it posts nothing: it copies the message and opens Buzz. A second path, **Your AI** (#246), sends the item's text (title, labels, body, last 20 comments, and the PR diff only for an AI whose "can see PR diffs" switch is on) to the provider the owner chose, or keeps it on this server for a local Ollama. It answers privately in the panel and posts to Buzz only through Share. The other exception is the dashboard's own state, and only for the signed-in owner (#40): snooze and ack, alert channels and rules, custom stages, and the cost source with its ingest token. Viewers can't write anything, and signed-out visitors only ever see the sign-in page.
+The app is read-only toward the hive. Every action on GitHub, npm or Buzz is an outbound link, marked with the `external-link` icon, and the dashboard never posts to the relay or GitHub, with three exceptions. The first is the opt-in Buzz DM alert channel (#45), which sends only to the owner with a posting key of its own, never the hive's. The second is **Ask an agent** (#246): it posts only when the owner presses Enter, only as the owner, and only to channels the owner is already in. The owner's NIP-07 extension signs in the browser and the browser talks to the relay directly: the dashboard server never sees the message, the reply or a key, and it can't post for the owner. The panel can ask the extension for kinds 9 (message) and 22242 (relay sign-in) and nothing else. Without a Nostr sign-in and an extension holding the owner's key (for example under `AUTH_MODE=proxy`, or on a phone) it posts nothing: it copies the message and opens Buzz. The third is **Jobs** (#108): run, dry run, pause and resume are messages the owner's extension signs, one per click, and the server checks and forwards them unchanged. A second path in Ask an agent, **Your AI** (#246), sends the item's text (title, labels, body, last 20 comments, and the PR diff only for an AI whose "can see PR diffs" switch is on) to the provider the owner chose, or keeps it on this server for a local Ollama. It answers privately in the panel and posts to Buzz only through Share. The dashboard also writes its own state, and only for the signed-in owner (#40): snooze and ack, alert channels and rules, custom stages, and the cost source with its ingest token. Viewers can't write anything, and signed-out visitors only ever see the sign-in page.
 
-**The owner can change agents** (see Editing agents). The hive owner can edit an agent's settings and instructions, and a save becomes a reviewed, revertable revision on the relay, never a live write. That is the only write toward the hive. The dashboard still never posts to channels or acts on GitHub, never holds an agent's private key or provider credentials, and viewers can't write anything.
+**The owner can change agents** (see Editing agents). The hive owner can edit an agent's settings and instructions, and a save becomes a reviewed, revertable revision on the relay, never a live write. Channel admin (#169), Ask an agent (#246) and Jobs (#108) are the other owner-signed writes. The dashboard never holds an agent's private key or provider credentials, and viewers can't write anything.
 
 **Without a database** (no `DATABASE_URL`, #39) the dashboard is today's live-only view. Health, Cost and the Pipeline Flow tab leave the sidebar, Timeline shows only the live feed, and Needs you loses its footer, history and snooze/ack. Nothing shows an "add a database" nag.
 
@@ -153,7 +154,7 @@ The app is read-only toward the hive. Every action on GitHub, npm or Buzz is an 
 The `ViewTabs` pill row goes. Use the stock shadcn `Sidebar` with `collapsible="icon"`, wrapped in `SidebarProvider` with `SidebarInset` for the page.
 
 - **Top** (`SidebarHeader`): the hive switcher (see Hive switcher). With one hive configured it looks like the old header, the 32px mark tile, the hive name (semibold) and "buzz-dashboard" (muted, 12px), plus `chevrons-up-down`.
-- **Views** (`SidebarGroup` labelled "Views"): Overview, Agents, Pipeline, Health, Cost, Timeline, Releases and Media, as `SidebarMenuButton` links with their lucide icons (`layout-dashboard`, `bot`, `git-pull-request`, `heart-pulse`, `coins`, `activity`, `rocket`, `images`). The current route gets `isActive`. Health and Cost only appear when the history store is configured (#39).
+- **Views** (`SidebarGroup` labelled "Views"): Overview, Agents, Pipeline, Health, Cost, Timeline, Releases, Jobs and Media, as `SidebarMenuButton` links with their lucide icons (`layout-dashboard`, `bot`, `git-pull-request`, `heart-pulse`, `coins`, `activity`, `rocket`, `calendar-clock`, `images`). The current route gets `isActive`. Health and Cost only appear when the history store is configured (#39).
 - **"new" tag:** for 14 days after a view first appears, it carries a muted, outlined "new" pill in the badge slot, unless it has a count to show. It is decoration, so give it `aria-hidden`.
 - **Counts:** a view that owns Needs-you items shows its count in a `SidebarMenuBadge`, as a solid `--destructive` pill with `--destructive-foreground` text (about 7.5:1; same data as `countsByView`). White on `--destructive` is about 2.7:1 and fails AA.
 - **Bottom** (`SidebarFooter`): the sign-in block (#40, below), a muted "Read-only" line with the `eye` icon (not a link), then Settings (`settings` icon, `/settings`) as a menu button. When signed in, the line shows your role in this hive: "Viewer · read-only" (`eye`) or "Admin · can edit agents" (`shield`).
@@ -174,6 +175,7 @@ The `ViewTabs` pill row goes. Use the stock shadcn `Sidebar` with `collapsible="
 | **Cost** | See Cost (#42). |
 | **Pipeline** | A `Tabs` row, **Now** and **Flow** (see Pipeline flow, #47). **Now** is the view below. When Custom stages are set, its stage cards are those labels; with the default PR lifecycle they are Opened, In review, Approved and Stalled. Today's view: 5 stage stat `Card`s (`ai-ready` … `ai-blocked`, with mono labels). Then a `BarChart` of PRs opened vs merged per day (chart-1 and chart-2, with legend and tooltip), filtered by a `Select` for agent and a `ToggleGroup` for 7d, 14d or 30d. Then a `Table` by repo, with blocked repos first and the ready/wip/review columns hidden on phones. Last, a `Table` by agent, taking the agent from the PR body's `@Name` header. PRs without that header go under "Unattributed". |
 | **Releases** | See Releases (#71). |
+| **Jobs** | See Jobs (#108). |
 | **Channels** | Read-only map (#168), after Releases in the sidebar. Title and a muted count ("9 channels · 4 the dashboard can read"); a warning banner when the dashboard can't read some live channels; a `ToggleGroup` filter with counts (All, Can't read, Unassigned, Archived) and a project `Select`; then a `Card` table: Channel (lock = private, `#` = open), Project (short label and name, "Hive-wide", or an Unassigned chip), Members (overlapping avatars, +N and a count), Dashboard (Readable, "Can't read · not a member" or Archived) and Last message. Phones stack each row. **Readable** means the channel is open or the dashboard's own key is in its member list. **Last message** is the newest one the relay returned in the last 7 days, else "–". The Agents view shows **Active elsewhere** (`eye-off`, info tone) in place of Quiet when the runtime says the agent is working and it belongs to a channel the dashboard can't read. Archived channels are those whose relay metadata carries an `archived` tag. **Channel admin (#169), owner only:** a primary **New channel** button by the title, **Add the dashboard to N** on the banner, and a `…` row menu (Rename and describe, Members, Assign to project, Let the dashboard read it, Open in Buzz when `BUZZ_WEB_URL` is set, Archive or Unarchive in destructive red). The first three open a right `Sheet` (full width on phones): Name with a `#` prefix, Description, Project (`Select`: projects, Hive-wide, No project; "Saved in the dashboard. It doesn't change the channel on the relay."), Members (rows with ×, a green **Adding** pill or a red **Removing · Undo** pill; owners can't be removed) and an Archive card. Nothing is sent until **Review and sign** (footer counts the changes). The signing `Dialog` lists one line per change with a **Relay · signed** or **Dashboard** badge that turns to Waiting for you, Saved or Not saved; relay changes go first, the project assignment last. **New channel** is a `Dialog`: Name, Project (defaults to the project whose slug is the name, else a new project for `<first GITHUB_OWNERS>/<name>`), agent chips, **Let the dashboard read it** on by default, Private (default) or Open, then **Create and sign**. Every relay change is a NIP-29 event (9007 create, 9002 edit or archive, 9000 add, 9001 remove) the owner's NIP-07 extension signs along with the relay's NIP-98 auth; `/api/channels/admin` checks both against an allowlist and forwards them unchanged, and holds no key that could make the change. |
 | **Timeline** | Without a database: a `BarChart` of events per hour today (chart-3, with the current hour in chart-1) and 2 stat `Card`s. Then a live-feed `Card` with a `ToggleGroup` type filter and a `Select` for agent. Rows are grouped by hour under sticky headers. A row that needs the owner gets a 5% status tint and a "Needs you" `Badge`. With the history store, see Timeline (#41). |
 
@@ -548,6 +550,131 @@ The Flow tab answers "where do PRs wait?", for any repo and with no setup.
 - **"Next" is labelled a guess.** It comes from the conventional-commit prefixes since the last tag: `feat` → minor, `fix` and `perf` → patch, `!` or a `BREAKING CHANGE` footer → major. The table footer says so, with `info`: "“Next” reads the conventional-commit prefixes since the last tag (feat → minor, fix → patch, ! → major). It’s a guess; the release workflow decides."
 - **No GitHub source** (no `GITHUB_TOKEN`): one `Card` with two dashed not-connected boxes, "Tags, unreleased commits and release runs · Read from GitHub for each watched repo." (`git-branch`) and "Last publish · The latest npm version of each repo’s package." (`package`), each with a mono "not connected", then an outline "`plug-zap` Connect a source" `Button` to Settings → Sources. npm needs GitHub too, since the package names come from each repo's `package.json`. No stats, no zeros.
 - **Phone:** the table becomes a list. Each item is at least 44px tall: the repo (mono, 500), the tag (mono, muted) and the run `Badge` on one line, then "**7** unreleased · feat 2 · fix 4 · chore 1 · minor → v3.2.0" (muted, `text-xs`), and a `chevron-right`. Tapping it opens the same commit list.
+
+## Jobs (#108)
+
+> **Status:** phase 1 (read-only) approved by rtorcato on 2026-11-20 and shipped. Phase 2 (run, dry run, pause, resume, edit) approved on 2026-12-15, with two defaults: dry run is locked like the other actions, and a command with no answer reads *No reply* after 2 minutes.
+
+`/jobs`, after Releases in the sidebar (`calendar-clock`). The hive's scheduled launchd jobs on the Mac: what ran, what failed, what was missed. The dashboard can't see launchd, so everything comes from `hive/jobs.json`, which the Mac publishes next to `status.json` every 5 minutes. A field the feed leaves out is left out on the page too, never guessed.
+
+`<host>` in the copy below is the short host name from the feed (the part before " · "), or "the Mac" when there is none. The mockups say "M4".
+
+### The page (phase 1)
+
+- **Title:** "Jobs", muted "The hive's scheduled jobs on the Mac. Red means the last run failed or a run was missed."
+- **Strip:** one `Card` split into tiles (2 per row on phones). Host with the age of `jobs.json`; Usage, the 5h and 7d meters with a tick where the hive pauses; Hive, Running or Paused; Jobs, "14 loaded" then "2 need you · 1 warning · 1 drifted".
+- **Filter:** All, Needs you, Warnings, Drifted, Paused, each with its count. Phones show the first three.
+- **Table**, problems first, then by name:
+  - **Status:** Failed (`circle-alert`) or Missed (`clock`) in `destructive`, Warning (`triangle-alert`) in `warning`, Paused (`pause`) muted, OK (`check`) in `success`. Failed and Missed rows get a 5% tint and a 4px left edge, and Warning rows get the edge only.
+  - **Job:** the name in mono, then its purpose, muted.
+  - **Schedule:** plain words, then the next run, muted.
+  - **Last run:** age, then exit code and duration in mono. A non-zero exit is `destructive`.
+  - **Wakes:** a chip per agent. A stale pubkey is amber, "→ Grimlock (old)".
+  - **Installed:** "matches git" or an amber "drifted" (`git-compare-arrows`).
+- **Opening a row:** the last log line, the last 10 runs as squares with "9 ok · 1 failed", the label, script, log path and installed ref.
+- **Not connected:** a dashed card in place of the table: "The dashboard runs on the homelab and can't see launchd on the Mac. Jobs show once the Mac publishes `hive/jobs.json` next to `status.json`. Nothing is shown until then, so these are never guesses."
+- **Stale** (no new file for 10 minutes): the Host tile turns amber, "jobs.json 38m old · is the Mac asleep?", and the table keeps the last copy at 60% opacity with an "as of" time.
+- **Phones:** each row is a card. Name and status on the first line, then purpose, schedule and last run.
+- **Drawn, not built yet:** the sidebar count, a Needs-you row for failed and missed jobs (on Overview only, #190), the Quiet hours tile and the sort `Select`.
+
+### Who can act (phase 2)
+
+Only the hive **owner**, because each action is a message the owner's key signs. "Admin-only" in the mockups means this. Any other admin gets the viewer's version. Hiding is presentation: `POST /api/jobs/command` checks the owner and the signature, and the Mac's listener checks both again.
+
+The header pill "Read-only · run and pause come in phase 2" goes. The actions are either on or locked for one reason. Check in this order and show the first that applies, as a muted pill in the header and as a note in the row menu:
+
+| State | Header pill | Note in the menu |
+|---|---|---|
+| Not the owner | `lock` "Viewer · run, pause and edit are admin-only" | "Admin only. Sign in as the hive owner to run, pause or edit jobs." |
+| Listener not set up (`JOBS_CONTROL_CHANNEL` unset, the route's 503) | `plug-zap` "Actions not connected" | "The Mac isn't taking commands yet. Actions turn on once its listener runs and `JOBS_CONTROL_CHANNEL` is set." |
+| No extension, or it holds another key (proxy sign-in, most phones) | `key-round` "Actions need your Nostr extension" | "Open this page in a browser with the Nostr extension that holds the owner's key." |
+| Ready | none | none |
+
+When locked, the menu still opens. Its action items are at 50% opacity with `aria-disabled`, the note sits under them with the state's icon, and **Copy launchctl label** still works. Row-level Resume buttons are hidden. Know the state before the click: the server tells the page whether the channel is set, so nobody fills in a dialog that can't send.
+
+### Row menu
+
+A `DropdownMenu` on a `…` button at the end of each row (`aria-label="Actions for label-watch"`), outside the row's expand control. On phones it's a bottom `Sheet` with 48px rows, headed by the job name and its status.
+
+1. `play` **Run now…** opens Confirm run.
+2. `flask-conical` **Dry run…**, muted "preview" on the right ("preview, sends nothing" on phones).
+3. `pause` **Pause…** opens Confirm pause. On a paused job it's `play` **Resume**.
+4. A separator, then `pencil` **Edit schedule or env…** with muted "Proposes a PR on buzz-nest. Nothing changes on the Mac until it merges."
+5. `terminal` **Copy launchctl label**.
+
+On a paused job, Run now is off with "Resume it first", because launchd can't start an unloaded job. Dry run still works. The listener's own job has Pause off with "Pausing this would cut the dashboard off from the Mac."
+
+### Confirm run
+
+`Dialog`, 520px. "Run `morning-standup` now?", muted "This runs the real job on `<host>`, not a preview."
+
+- **Rows:** Does (the job's purpose), Wakes (chips), Last run (age and exit code), Next scheduled ("Mon 09:00 · still runs as normal"). Leave out any row the feed has no value for.
+- **Note** (`send`): "Sent to the listener on `<host>` as a Buzz message, signed with your extension. The row shows **waiting on `<host>`** until the Mac replies."
+- **Buttons:** outline "`flask-conical` Dry run first" on the left, then Cancel and primary "`play` Run now".
+
+### Confirm pause
+
+`Dialog`, 520px. "Pause `label-watch`?", muted "Scheduled runs stop until you resume it."
+
+- **Rows:** Schedule, Wakes, and While paused: "Skipped runs don't count as missed."
+- **Reason:** an `Input` labelled "Reason (optional, shown on the row and in the Buzz message)", one line, up to 200 characters.
+- **Note** (`triangle-alert`): "Pause unloads the job on `<host>` (`launchctl disable` + `bootout`), so it stays paused after a reboot. The installed plist stays, so git still matches."
+- **Buttons:** Cancel and primary "`pause` Pause job". It's violet, not red: pausing is undone with one click.
+
+**Resume has no dialog.** It goes straight to the extension's own prompt.
+
+### Dry run
+
+`Dialog`, 560px. "Dry run · `label-watch`", muted "What the job would do right now. Nothing is sent." Choosing Dry run opens it and asks the extension to sign at once.
+
+- **Waiting:** "Waiting on `<host>`…" with a spinner, in the body. Closing the dialog doesn't cancel the command. The row shows the same pending pill, and it becomes a "Dry run ready · View" link when the reply lands.
+- **Result:** the listener replies with the script's plain output (4 KB at most), so v1 shows that as text in a mono block on `muted`, wrapped, scrolling after 320px. Render it as text only, never as HTML or Markdown. If the reply was cut, add muted "Output cut at 4 KB".
+- **Message cards** (who each message goes to, "Would skip", and the amber "This pubkey belongs to a stopped agent. The message would wake no one.") are the approved target. Build them once the listener sends structured output. Don't parse them out of the text.
+- **No output:** "The job printed nothing. It has nothing to do right now."
+- **Buttons:** Close and primary "`play` Run now", which opens Confirm run.
+
+### While a command is in flight
+
+One command per row at a time. The row's menu and Resume button are disabled until it settles, and other rows keep working. The row gets a 4px left edge in `--series-1`.
+
+| State | What the row shows |
+|---|---|
+| **Signing** | Nothing yet. The dialog's primary button shows a spinner and "Waiting for your signer…". Cancel stays. |
+| **Not sent** (declined, or the route or relay refused) | The dialog stays open with a destructive `Alert`: "**Not sent.**", then "The extension didn't sign it." or the server's reason. Resume has no dialog, so it uses a toast. |
+| **Sent, run or dry run** | Last run: violet pill "Waiting on `<host>`", muted "run sent by you, 18s ago · last run `exit 127`". |
+| **Sent, pause or resume** | Status: violet pill "Pausing…" or "Resuming…". Schedule: muted "waiting on `<host>` · sent 40s ago". |
+| **Run confirmed** | Last run: green pill "Running · 9s", muted "`<host>` confirmed 6s ago". Nothing reports when a job ends, so after 60 seconds the pill drops its spinner and reads "Started 2m ago". It clears with the first `jobs.json` published after the reply. |
+| **Pause confirmed** | Status Paused, the schedule struck through, muted "paused by you, 2h ago" and the reason when there is one, and an outline "`play` Resume" button before the `…`. |
+| **Resume confirmed** | Back to the feed's status and schedule. |
+| **Failed reply** | A `destructive` pill, `circle-alert`: "Didn't run", "Didn't pause", "Didn't resume" or "No dry run". Under it the listener's reason in mono, then Retry · Dismiss. |
+| **No reply** (2 minutes after sending) | Amber pill, `triangle-alert` "No reply". Muted "`<host>` silent 2 min after run sent · Retry · Open in Buzz". A late reply still replaces it. |
+
+- **Retry** opens the same dialog again and signs a new command. For 5 minutes after the first one, Confirm run adds an amber line: "The first command can still arrive. Running again may run the job twice." After 5 minutes the listener ignores it, so a sleeping Mac never runs an old command when it wakes.
+- **Open in Buzz** opens `BUZZ_WEB_URL`. Without that setting the link isn't shown.
+- **Stale feed:** actions stay on. Both confirm dialogs add an amber line: "`<host>` last reported 38m ago. If it's asleep, this won't run."
+- **Reloading** the page keeps the pending state: this browser remembers the command's id in `localStorage`, like Ask an agent. Everyone else sees the row as the feed reports it, since the control channel is private. The viewer mockup shows pending pills; don't build those.
+- **Paused rows:** paused wins over Missed. A failed last run still reads Failed, with the struck-through schedule and Resume.
+
+**The feed needs three more fields** for a pause to survive the next refresh: `paused_by` (`owner` or `usage`), `paused_at` and `paused_reason`, with `paused: true` for owner pauses as well as usage pauses. Until then the row reads "Paused" with no subline. A job the hive paused for usage reads "paused for usage" and has no Resume, because the limit watch brings it back. With no `paused_by`, hide Resume while the hive is paused for usage.
+
+### Edit schedule or env
+
+**Don't show this yet.** It needs a route that opens the PR and a way to read the current plist, and neither exists. Leave out the menu item and the header's "Edit schedules in buzz-nest" button until they do, instead of a form that can't submit. The approved design:
+
+- **Dialog**, 600px. "Edit `backlog-watch`", muted "Proposes a PR on buzz-nest. Nothing on the Mac changes until it merges and is installed."
+- **Fields:** Runs (Every, or at set times) and Interval, then an Environment table: the name in mono, what it does, and a `Switch` or `Input`.
+- **Diff:** "Change to `config/launchd/<label>.plist`", in the diff style of Saving.
+- **Why:** an `Input` labelled "Why (goes in the PR body)".
+- **Footer:** muted "Opens a PR as `<bot login>`. It goes through the normal review and merge.", then Cancel and primary "`git-pull-request` Propose PR". Never "Save". It's off until something changes.
+- **After:** "PR proposed", muted "Nothing has changed on the Mac yet." Three steps: PR opened (linked), "Review and merge, like any buzz-nest PR", "`<host>` installs it on its next sync. The row shows **matches git** again." Then Close and primary "`external-link` Open PR".
+- **On the row** until it merges: a violet outline chip "`git-pull-request` PR #214 open" under Installed, and the schedule's second line reads "PR proposes every 15 min".
+
+### Colour, motion and accessibility
+
+- **Violet pill:** text `#b4abff` on `--series-1` at 12%, 8.2:1 on `--card` and 7.6:1 on a Failed row. Don't use `text-primary` there: it's 3.4:1 and fails AA. Links in a row use the same `#b4abff`.
+- **Motion:** a status pill changes with the badge rule in Motion. The spinner stands still under reduced motion, and the words carry the state.
+- **Announce** each change of state in one polite live region for the table: "label-watch: paused". Don't announce the ticking seconds.
+- **Focus** goes back to the row's `…` button when a dialog, menu or sheet closes. Targets are 36px on desktop and 44px on phones, Retry, Dismiss and Open in Buzz included.
 
 ## Needs you: snooze and ack (#46)
 
