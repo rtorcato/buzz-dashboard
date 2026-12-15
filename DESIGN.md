@@ -585,10 +585,12 @@ The header pill "Read-only · run and pause come in phase 2" goes. The actions a
 
 | State | Header pill | Note in the menu |
 |---|---|---|
-| Not the owner | `lock` "Viewer · run, pause and edit are admin-only" | "Admin only. Sign in as the hive owner to run, pause or edit jobs." |
+| Not the owner | `lock` "Viewer · run and pause are admin-only" | "Admin only. Sign in as the hive owner to run or pause jobs." |
 | Listener not set up (`JOBS_CONTROL_CHANNEL` unset, the route's 503) | `plug-zap` "Actions not connected" | "The Mac isn't taking commands yet. Actions turn on once its listener runs and `JOBS_CONTROL_CHANNEL` is set." |
 | No extension, or it holds another key (proxy sign-in, most phones) | `key-round` "Actions need your Nostr extension" | "Open this page in a browser with the Nostr extension that holds the owner's key." |
 | Ready | none | none |
+
+Every action locks in all three states: run, dry run, pause and resume. Dry run sends nothing to agents, but it's still a command to the Mac, so it needs the owner, the listener and the extension too. When Edit ships, add it back to the "Not the owner" copy ("run, pause and edit").
 
 When locked, the menu still opens. Its action items are at 50% opacity with `aria-disabled`, the note sits under them with the state's icon, and **Copy launchctl label** still works. Row-level Resume buttons are hidden. Know the state before the click: the server tells the page whether the channel is set, so nobody fills in a dialog that can't send.
 
@@ -599,7 +601,7 @@ A `DropdownMenu` on a `…` button at the end of each row (`aria-label="Actions 
 1. `play` **Run now…** opens Confirm run.
 2. `flask-conical` **Dry run…**, muted "preview" on the right ("preview, sends nothing" on phones).
 3. `pause` **Pause…** opens Confirm pause. On a paused job it's `play` **Resume**.
-4. A separator, then `pencil` **Edit schedule or env…** with muted "Proposes a PR on buzz-nest. Nothing changes on the Mac until it merges."
+4. Not yet (see Edit schedule or env): a separator, then `pencil` **Edit schedule or env…** with muted "Proposes a PR on buzz-nest. Nothing changes on the Mac until it merges."
 5. `terminal` **Copy launchctl label**.
 
 On a paused job, Run now is off with "Resume it first", because launchd can't start an unloaded job. Dry run still works. The listener's own job has Pause off with "Pausing this would cut the dashboard off from the Mac."
