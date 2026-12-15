@@ -396,6 +396,9 @@ export function sampleJobs(): JobsFeed {
 		next,
 		loaded: true,
 		paused: false,
+		pausedBy: null,
+		pausedAt: null,
+		pausedReason: null,
 		missed: false,
 		missedAt: null,
 		lastRun: {

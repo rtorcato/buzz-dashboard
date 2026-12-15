@@ -15,6 +15,11 @@ export type Job = {
 	next: string | null
 	loaded: boolean
 	paused: boolean
+	/** Who paused it: the owner from the dashboard, or the hive for usage. Null when the feed doesn't say. */
+	pausedBy: 'owner' | 'usage' | null
+	/** Unix seconds the pause started, or null. */
+	pausedAt: number | null
+	pausedReason: string | null
 	/** The schedule says it should have run and it didn't. */
 	missed: boolean
 	/** Unix seconds the missed run was due. */
@@ -46,7 +51,9 @@ export type JobStatus = 'failed' | 'missed' | 'warning' | 'paused' | 'ok'
 
 /** Failed and missed are red, a warning is amber. Drift is its own flag. */
 export function jobStatus(j: Job): JobStatus {
-	if (j.missed) return 'missed'
+	// A pause wins over a missed run (the skipped runs aren't missed), but a
+	// failed last run still reads Failed.
+	if (j.missed && !j.paused) return 'missed'
 	if (j.lastRun && j.lastRun.exit !== 0) return 'failed'
 	if (j.paused) return 'paused'
 	if (!j.loaded || j.wakes.some((w) => w.stale)) return 'warning'
@@ -125,6 +132,10 @@ function parseJob(raw: unknown): Job | null {
 		next: str(raw['next']),
 		loaded: raw['loaded'] !== false,
 		paused: raw['paused'] === true,
+		pausedBy:
+			raw['paused_by'] === 'owner' || raw['paused_by'] === 'usage' ? raw['paused_by'] : null,
+		pausedAt: secs(raw['paused_at']),
+		pausedReason: str(raw['paused_reason']),
 		missed: raw['missed'] === true,
 		missedAt: secs(raw['missed_at']),
 		lastRun,

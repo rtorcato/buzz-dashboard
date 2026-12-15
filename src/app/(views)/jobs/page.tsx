@@ -4,7 +4,6 @@ import {
 	Check,
 	CircleAlert,
 	Clock,
-	Eye,
 	GitCompareArrows,
 	Pause,
 	Play,
@@ -15,8 +14,22 @@ import {
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import type { ReactNode } from 'react'
+import {
+	JobActions,
+	JobLastRunSlot,
+	JobRowFrame,
+	JobScheduleSlot,
+	JobStatusSlot,
+	type JobsControl,
+	JobsControls,
+	JobsHeaderPill,
+	type RowJob,
+} from '@/components/jobs-controls'
 import { Card } from '@/components/ui/card'
 import { formatAge } from '@/lib/age'
+import { getOwner } from '@/lib/auth'
+import { relayHttpBase } from '@/lib/buzz-dm'
+import { buzzWebUrl, readServerEnv } from '@/lib/env'
 import { loadJobs } from '@/lib/jobs'
 import {
 	countJobs,
@@ -30,12 +43,82 @@ import {
 	parseFilter,
 	sortJobs,
 } from '@/lib/jobs-parse'
+import { sampleMode } from '@/lib/sample-data'
 import { loadStatusFeed } from '@/lib/status-feed'
 
 export const metadata: Metadata = { title: 'Jobs · Hive' }
 
-// DESIGN.md → Jobs (#108), phase 1: read-only. Run, dry run and pause come in
-// phase 2. Filters are links, rows are <details>, so there is no client code.
+// DESIGN.md → Jobs (#108). The table is server markup: filters are links and
+// rows are <details>. The owner's run, dry run, pause and resume (phase 2) are
+// client slots in components/jobs-controls.tsx, signed in the browser.
+
+/** The relay's websocket address, as configured, for the owner's browser. */
+function relayWsUrl(): string | null {
+	try {
+		const raw = readServerEnv().buzzRelayUrl
+		const url = new URL(raw)
+		return url.protocol === 'wss:' || url.protocol === 'ws:' ? raw : null
+	} catch {
+		return null
+	}
+}
+
+async function jobsControl(opts: {
+	host: string
+	feedAt: number
+	stale: boolean
+	hivePausedForUsage: boolean
+	now: number
+}): Promise<JobsControl> {
+	const base = {
+		host: opts.host,
+		feedAt: opts.feedAt,
+		stale: opts.stale,
+		hivePausedForUsage: opts.hivePausedForUsage,
+		serverNow: opts.now,
+		buzzUrl: buzzWebUrl(),
+	}
+	if (sampleMode()) {
+		return {
+			...base,
+			owner: true,
+			channel: 'sample',
+			relayEventsUrl: 'https://relay.example/events',
+			relayWs: null,
+			ownerPubkey: null,
+		}
+	}
+	const owner = await getOwner()
+	const channel = process.env['JOBS_CONTROL_CHANNEL']?.trim() || null
+	let relay: string | null = null
+	try {
+		relay = relayHttpBase(readServerEnv().buzzRelayUrl)
+	} catch {
+		relay = null
+	}
+	return {
+		...base,
+		owner: owner !== null,
+		channel: owner ? channel : null,
+		relayEventsUrl: owner && relay ? `${relay}/events` : null,
+		relayWs: owner?.via === 'nostr' ? relayWsUrl() : null,
+		ownerPubkey: owner?.via === 'nostr' ? owner.pubkey : null,
+	}
+}
+
+const rowJob = (j: Job): RowJob => ({
+	label: j.label,
+	name: j.name,
+	purpose: j.purpose,
+	schedule: j.schedule,
+	next: j.next,
+	paused: j.paused,
+	pausedBy: j.pausedBy,
+	pausedAt: j.pausedAt,
+	pausedReason: j.pausedReason,
+	lastRun: j.lastRun ? { at: j.lastRun.at, exit: j.lastRun.exit } : null,
+	wakes: j.wakes,
+})
 
 const FILTER_LABEL: Record<JobFilter, string> = {
 	all: 'All',
@@ -95,34 +178,40 @@ export default async function JobsPage({ searchParams }: PageProps<'/jobs'>) {
 	const [{ feed, stale }, status] = await Promise.all([loadJobs(), loadStatusFeed()])
 	const usage = status.feed?.usage ?? null
 	const now = Math.floor(Date.now() / 1000)
+	const control = await jobsControl({
+		host: feed?.host ?? 'Mac',
+		feedAt: feed?.publishedAt ?? 0,
+		stale,
+		hivePausedForUsage: usage?.paused === true,
+		now,
+	})
 
 	return (
-		<div className="space-y-6">
-			<div className="flex flex-wrap items-end justify-between gap-3">
-				<div>
-					<h2 className="text-2xl font-semibold tracking-tight">Jobs</h2>
-					<p className="text-sm text-muted-foreground">
-						{feed
-							? 'The hive’s scheduled jobs on the Mac. Red means the last run failed or a run was missed.'
-							: 'The hive’s scheduled jobs on the Mac.'}
-					</p>
+		<JobsControls control={control}>
+			<div className="space-y-6">
+				<div className="flex flex-wrap items-end justify-between gap-3">
+					<div>
+						<h2 className="text-2xl font-semibold tracking-tight">Jobs</h2>
+						<p className="text-sm text-muted-foreground">
+							{feed
+								? 'The hive’s scheduled jobs on the Mac. Red means the last run failed or a run was missed.'
+								: 'The hive’s scheduled jobs on the Mac.'}
+						</p>
+					</div>
+					<JobsHeaderPill />
 				</div>
-				<span className="inline-flex items-center gap-2 rounded-full border border-dashed px-3 py-1 text-xs text-muted-foreground max-md:hidden">
-					<Eye className="size-3.5" aria-hidden />
-					Read-only · run and pause come in phase 2
-				</span>
-			</div>
 
-			{!feed ? <NotConnected /> : null}
-			{feed || usage ? <Strip feed={feed} stale={stale} now={now} usage={usage} /> : null}
-			{feed && stale ? (
-				<p className="text-xs text-muted-foreground">
-					No new jobs.json for over 10 minutes. The table keeps the last copy, dimmed, as of{' '}
-					{clock(feed.publishedAt)}.
-				</p>
-			) : null}
-			{feed ? <JobsTable jobs={feed.jobs} filter={filter} now={now} stale={stale} /> : null}
-		</div>
+				{!feed ? <NotConnected /> : null}
+				{feed || usage ? <Strip feed={feed} stale={stale} now={now} usage={usage} /> : null}
+				{feed && stale ? (
+					<p className="text-xs text-muted-foreground">
+						No new jobs.json for over 10 minutes. The table keeps the last copy, dimmed, as of{' '}
+						{clock(feed.publishedAt)}.
+					</p>
+				) : null}
+				{feed ? <JobsTable jobs={feed.jobs} filter={filter} now={now} stale={stale} /> : null}
+			</div>
+		</JobsControls>
 	)
 }
 
@@ -296,7 +385,7 @@ function JobsTable({
 			</nav>
 			<Card className="gap-0 overflow-hidden py-0">
 				<div
-					className="grid grid-cols-[8rem_1.6fr_1fr_1fr_1.2fr_8rem] gap-x-4 border-b px-4 py-3 text-xs font-medium text-muted-foreground max-md:hidden"
+					className="grid grid-cols-[8rem_1.6fr_1fr_1fr_1.2fr_8rem] gap-x-4 border-b py-3 pr-36 pl-4 text-xs font-medium text-muted-foreground max-md:hidden"
 					aria-hidden
 				>
 					<span>Status</span>
@@ -401,25 +490,38 @@ function Installed({ job }: { job: Job }) {
 function JobRow({ job, now }: { job: Job; now: number }) {
 	const status = jobStatus(job)
 	const fails = job.runs.filter((r) => r === 'fail').length
+	const row = rowJob(job)
 	return (
-		<li className={cn('border-l-4', STATUS[status].row)}>
+		<JobRowFrame job={row} className={cn('relative border-l-4', STATUS[status].row)}>
+			<div className="absolute right-2 bottom-1 z-10 flex items-center gap-1 md:inset-y-0 md:right-3 md:bottom-auto">
+				<JobActions job={row} status={<StatusPill status={status} />} />
+			</div>
 			<details className="group">
-				<summary className="grid cursor-pointer list-none grid-cols-[8rem_1.6fr_1fr_1fr_1.2fr_8rem] items-center gap-x-4 gap-y-2 px-4 py-3 text-sm max-md:grid-cols-2 max-md:min-h-11 [&::-webkit-details-marker]:hidden">
+				<summary className="grid cursor-pointer list-none grid-cols-[8rem_1.6fr_1fr_1fr_1.2fr_8rem] items-center gap-x-4 gap-y-2 py-3 pr-4 pl-4 text-sm md:pr-36 max-md:grid-cols-2 max-md:min-h-11 max-md:pb-12 [&::-webkit-details-marker]:hidden">
 					<span className="max-md:order-2 max-md:justify-self-end">
-						<StatusPill status={status} />
+						<JobStatusSlot
+							job={row}
+							alt={<StatusPill status={jobStatus({ ...job, paused: !job.paused })} />}
+						>
+							<StatusPill status={status} />
+						</JobStatusSlot>
 					</span>
 					<span className="min-w-0 max-md:order-1 max-md:col-span-1">
 						<span className="block font-mono font-semibold">{job.name}</span>
 						<span className="block text-xs text-muted-foreground">{job.purpose}</span>
 					</span>
 					<span className="max-md:order-3">
-						{job.schedule}
-						{job.next ? (
-							<span className="block text-xs text-muted-foreground">{job.next}</span>
-						) : null}
+						<JobScheduleSlot job={row}>
+							{job.schedule}
+							{job.next ? (
+								<span className="block text-xs text-muted-foreground">{job.next}</span>
+							) : null}
+						</JobScheduleSlot>
 					</span>
 					<span className="max-md:order-4 max-md:justify-self-end max-md:text-right">
-						<LastRun job={job} now={now} />
+						<JobLastRunSlot job={row}>
+							<LastRun job={job} now={now} />
+						</JobLastRunSlot>
 					</span>
 					<span className="max-md:order-5 max-md:col-span-2">
 						<WakeChips job={job} />
@@ -485,7 +587,7 @@ function JobRow({ job, now }: { job: Job; now: number }) {
 					</dl>
 				</div>
 			</details>
-		</li>
+		</JobRowFrame>
 	)
 }
 
