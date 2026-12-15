@@ -76,6 +76,12 @@ describe('jobStatus', () => {
 			)
 		).toBe('missed')
 	})
+	it('a pause wins over a missed run, but not over a failed one', () => {
+		expect(jobStatus(job({ paused: true, missed: true }))).toBe('paused')
+		expect(
+			jobStatus(job({ paused: true, last_run: { at: '2026-11-20T18:00:00Z', exit: 1 } }))
+		).toBe('failed')
+	})
 	it('warns on a stale wake or an unloaded job', () => {
 		expect(jobStatus(job())).toBe('warning')
 		expect(jobStatus(job({ wakes: [] }))).toBe('ok')
@@ -113,5 +119,28 @@ describe('isJobsStale', () => {
 		if (!f) throw new Error('feed')
 		expect(isJobsStale(f, f.publishedAt + 600)).toBe(false)
 		expect(isJobsStale(f, f.publishedAt + 601)).toBe(true)
+	})
+})
+
+describe('pause fields (#108)', () => {
+	const feed = (extra: Record<string, unknown>) =>
+		jobsFromJson({
+			version: 1,
+			published_at: '2026-12-15T10:00:00Z',
+			jobs: [{ label: 'xyz.buzz.fizz.a', name: 'a', schedule: 'daily', paused: true, ...extra }],
+		})?.jobs[0]
+
+	it('reads who paused it, when and why', () => {
+		const j = feed({
+			paused_by: 'owner',
+			paused_at: '2026-12-15T09:00:00Z',
+			paused_reason: 'noisy',
+		})
+		expect(j).toMatchObject({ pausedBy: 'owner', pausedReason: 'noisy' })
+		expect(j?.pausedAt).toBe(Math.floor(Date.parse('2026-12-15T09:00:00Z') / 1000))
+	})
+	it('treats missing or unknown fields as null', () => {
+		expect(feed({})).toMatchObject({ pausedBy: null, pausedAt: null, pausedReason: null })
+		expect(feed({ paused_by: 'someone' })?.pausedBy).toBeNull()
 	})
 })

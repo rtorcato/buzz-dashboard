@@ -66,17 +66,20 @@ const errorOf = async (res: Response, fallback: string) => {
 }
 
 /**
- * Signs one channel admin event and its relay auth, then hands both to the
- * dashboard, which checks them and passes them to the relay unchanged.
+ * Signs one owner event and its relay auth, then hands both to a dashboard
+ * route (`/api/channels/admin` unless told otherwise), which checks them and
+ * passes them to the relay unchanged. Answers the signed event.
  */
 export async function relayWrite(
 	n: Nip07,
 	relayEventsUrl: string,
-	template: EventTemplate
-): Promise<void> {
-	const body = JSON.stringify(await sign(n, template))
+	template: EventTemplate,
+	route = '/api/channels/admin'
+): Promise<SignedEvent> {
+	const event = await sign(n, template)
+	const body = JSON.stringify(event)
 	const authorization = await httpAuth(n, relayEventsUrl, body)
-	const res = await fetch('/api/channels/admin', {
+	const res = await fetch(route, {
 		method: 'POST',
 		headers: { 'content-type': 'application/json' },
 		body: JSON.stringify({ body, authorization }),
@@ -84,6 +87,7 @@ export async function relayWrite(
 	if (!res.ok) {
 		throw new SignError(await errorOf(res, 'The relay refused the change.'))
 	}
+	return event
 }
 
 /**

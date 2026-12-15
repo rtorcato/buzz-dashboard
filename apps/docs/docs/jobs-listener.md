@@ -36,8 +36,8 @@ A kind `9` message in that channel, signed by an owner key:
 |---|---|
 | `run` | `launchctl kickstart gui/<uid>/<job>` |
 | `dry-run` | run the job's script with `--dry-run` when it supports it, capture stdout (trimmed, secrets masked as `jobs_feed.sh` does) |
-| `pause` | `launchctl bootout` the job and record it in the paused list with the reason |
-| `resume` | `launchctl bootstrap` it again and drop it from the paused list |
+| `pause` | `launchctl disable` then `bootout` the job, so a reboot doesn't bring it back, and record it in the paused list with the reason |
+| `resume` | `launchctl enable` then `bootstrap` it again, and drop it from the paused list |
 
 The listener never edits a plist. Schedule and env changes go through a buzz-nest PR.
 
