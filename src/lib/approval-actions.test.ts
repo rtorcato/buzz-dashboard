@@ -123,6 +123,7 @@ describe('approval actions', () => {
 				state: 'open',
 				user: { type: 'Bot' },
 				author_association: 'NONE',
+				head: { ref: 'changeset-release/main' },
 			},
 		})
 		await runAction({ type: 'release-go', repo: 'acme/x', number: 3, go: true }, ok.call, OWNERS)
@@ -131,6 +132,29 @@ describe('approval actions', () => {
 			'POST /repos/acme/x/issues/3/comments',
 		])
 	})
+	it('give-go refuses a Version Packages PR whose head branch is not changeset-release/*', async () => {
+		const pr = (ref: string | undefined) => ({
+			'GET /repos/acme/x/pulls/3': {
+				title: 'chore: version packages',
+				state: 'open',
+				user: { type: 'Bot' },
+				author_association: 'NONE',
+				head: ref === undefined ? undefined : { ref },
+			},
+		})
+		for (const ref of [
+			'feat/version-packages',
+			'changeset-release',
+			'x/changeset-release/main',
+			undefined,
+		]) {
+			const other = fake(pr(ref))
+			await expect(
+				runAction({ type: 'release-go', repo: 'acme/x', number: 3, go: true }, other.call, OWNERS)
+			).rejects.toMatchObject({ status: 400 })
+			expect(other.calls).toHaveLength(1)
+		}
+	})
 	it('give-go refuses a look-alike PR from an outsider', async () => {
 		const pr = (author_association: string, type = 'User') => ({
 			'GET /repos/acme/x/pulls/3': {
@@ -138,6 +162,7 @@ describe('approval actions', () => {
 				state: 'open',
 				user: { type },
 				author_association,
+				head: { ref: 'changeset-release/main' },
 			},
 		})
 		const outsider = fake(pr('CONTRIBUTOR'))

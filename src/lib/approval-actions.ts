@@ -110,6 +110,9 @@ const enc = encodeURIComponent
 /** Author associations trusted to open a Version Packages PR. */
 const MAINTAINERS = ['OWNER', 'MEMBER', 'COLLABORATOR']
 
+/** The changesets action opens its Version Packages PR from this branch prefix. */
+const RELEASE_BRANCH_PREFIX = 'changeset-release/'
+
 async function labelChange(call: Call, repo: string, n: number, plan: LabelPlan) {
 	const issue = (await call('GET', `/repos/${repo}/issues/${n}`)) as {
 		labels?: ({ name: string } | string)[]
@@ -175,19 +178,26 @@ export async function runAction(action: Action, call: Call, owners: string[]): P
 	}
 	// release-go: a comment on an open Version Packages PR, nothing else. The
 	// title alone is not enough: the PR must come from a bot (the changesets
-	// action) or a maintainer, so anyone can't open a look-alike.
+	// action) or a maintainer, and from a changeset-release/* head branch, so
+	// anyone can't open a look-alike.
 	if (action.type !== 'release-go') throw new ActionError('Unknown action', 400)
 	const pr = (await call('GET', `/repos/${action.repo}/pulls/${action.number}`)) as {
 		title: string
 		state: string
 		author_association?: string
 		user?: { type?: string } | null
+		head?: { ref?: string } | null
 	}
 	if (pr.state !== 'open' || !/version packages/i.test(pr.title)) {
 		throw new ActionError('That is not an open Version Packages PR', 400)
 	}
 	const trusted = pr.user?.type === 'Bot' || MAINTAINERS.includes(pr.author_association ?? '')
 	if (!trusted) throw new ActionError('That PR is not from a bot or a maintainer', 400)
+	// Extra defence: only the changesets action's own branch qualifies, so a
+	// maintainer's look-alike PR from another branch cannot be given a go.
+	if (!pr.head?.ref?.startsWith(RELEASE_BRANCH_PREFIX)) {
+		throw new ActionError(`That PR is not from a ${RELEASE_BRANCH_PREFIX}* branch`, 400)
+	}
 	await call('POST', `/repos/${action.repo}/issues/${action.number}/comments`, {
 		body: action.go
 			? `Go for release. The owner approved this major ${SRC}.`
