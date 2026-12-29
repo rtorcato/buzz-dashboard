@@ -11,7 +11,9 @@ import { historyEnabled, listEvents } from '@/lib/history'
 import { loadOutsideAgents } from '@/lib/outside-data'
 import { platformName } from '@/lib/platforms'
 
-type Props = { params: Promise<{ platform: string; agentId: string }> }
+// The first segment is the platform. It is called `name` because Next allows one
+// name per dynamic level, and the Buzz agent page sits there too (#274).
+type Props = { params: Promise<{ name: string; agentId: string }> }
 
 const safe = (raw: string) => {
 	try {
@@ -30,7 +32,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 // the events the agent posted to /api/events.
 export default async function OutsideAgentPage({ params }: Props) {
 	const p = await params
-	const platform = safe(p.platform)
+	const platform = safe(p.name)
 	const agentId = safe(p.agentId)
 	if (!platform || !agentId || !PLATFORM_RE.test(platform) || !AGENT_ID_RE.test(agentId)) {
 		notFound()

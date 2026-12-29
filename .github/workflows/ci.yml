@@ -38,6 +38,8 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
+      # `next build` passes with clashing dynamic routes; a server does not (#274).
+      - run: pnpm check:server
       - run: pnpm --filter buzz-dashboard-docs build
 
   docker:
